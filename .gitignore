@@ -24,3 +24,7 @@ __pycache__/
 
 # Unggahan dokumen (berisi data anggaran)
 storage/
+
+# Korpus uji dokumen anggaran (data SKPD, tidak disimpan di git)
+rka/
+dpa/
