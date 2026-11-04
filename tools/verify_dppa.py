@@ -296,7 +296,12 @@ class Master:
         return self.m.execute("SELECT * FROM master_hierarki WHERE kode=?", (kode,)).fetchone()
 
     def pengganti(self, row):
-        """Sub kegiatan aktif pada kegiatan yang sama dengan indikator identik."""
+        """kode_pengganti master bila ada; selain itu sub kegiatan aktif pada kegiatan
+        yang sama dengan indikator identik (PRD D18)."""
+        if row["kode_pengganti"]:
+            r = self.subkegiatan(row["kode_pengganti"])
+            if r is not None:
+                return r
         keg = ".".join(row["kode"].split(".")[:5])
         for r in self.m.execute("SELECT * FROM master_subkegiatan WHERE kode LIKE ? AND status='aktif'",
                                 (keg + ".%",)):

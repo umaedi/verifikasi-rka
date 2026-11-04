@@ -17,7 +17,7 @@
 | ----- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0.1   | 2026-11-03 | Draft awal                                                                                                                                                                                                                                                                      |
 | 0.2   | 2026-11-04 | Disesuaikan dengan hasil Sprint 0: status master `konflik` (FR-03, D14), format kode rekening kanonis (D15), `master_hierarki` dan kolom master lengkap (§8), sifat sumber per dokumen×bagian (FR-07b), pemakaian master `provisional` (FR-07c), rule ORG + skor (§7), Lampiran A untuk semua versi, perbaikan inkonsistensi status/severity |
-| 0.2.1 | 2026-11-04 | Keputusan D16 (VR-02 tetap Error) dan D17 (master `provisional` dipakai selama uji coba)                                                                                                                                                                                       |
+| 0.2.1 | 2026-11-04 | Keputusan D16 (VR-02 tetap Error), D17 (master `provisional` dipakai selama uji coba), D18 (kode pengganti heuristik)                                                                                                                                                                                |
 
 ---
 
@@ -463,6 +463,7 @@ Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikas
 | D15 | Format kanonis kode rekening/sumber dana mengikuti SIPD dengan lebar segmen `1.1.2.2.3.5` (mis. `5.1.02.02.001.00046`). Lampiran 2021–2024 dan daftar penonaktifan memakai lebar `2/4` (mis. `5.1.02.02.01.0046`), H sebelum 2024 tanpa padding; semuanya dinormalisasi saat konsolidasi, kode asli disimpan di `kode_sumber` | ✅ diterapkan (Sprint 0) |
 | D16 | VR-02 tetap **Error** walaupun dokumen disusun sebelum penonaktifan berlaku (kode aktif pada tanggal dokumen, nonaktif pada tanggal acuan); pesan temuan menjelaskan kondisi tanggal tersebut dan kewajiban penyesuaian pada pergeseran/perubahan berikutnya. VR-21 (Error) tetap untuk dokumen yang disusun pada/setelah penonaktifan | ✅ ditetapkan (2026-11-04) |
 | D17 | Selama tahap uji coba, rule engine memakai master `provisional` (dengan penanda `master_provisional` pada temuan); fokus uji coba adalah alur berjalan dan hasil sesuai ekspektasi. Kebenaran isi master diuji bersama BPKAD | ✅ ditetapkan (2026-11-04) |
+| D18 | Kode pengganti sub-kegiatan nonaktif ditentukan **heuristik** selama uji coba: `kode_pengganti` di master bila terisi, selain itu sub-kegiatan aktif dengan indikator identik dalam kegiatan yang sama. Hasil heuristik ditinjau bersama BPKAD; pemetaan resmi (bila ada) menggantikannya | ✅ ditetapkan (2026-11-04) |
 
 ### Pertanyaan yang Masih Terbuka
 
@@ -470,7 +471,6 @@ Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikas
 2. Apakah diperlukan dukungan multi-tahun anggaran dan perbandingan antar tahun?
 3. Apakah ada API SIPD yang tersedia untuk integrasi Fase 2?
 4. **Rumus skor kepatuhan**: setujui rumus sementara §7.6 atau tetapkan bobot lain / skor per kategori?
-5. Kode pengganti untuk sub-kegiatan nonaktif: cukup heuristik (indikator identik dalam kegiatan yang sama), atau perlu tabel pemetaan resmi dari BPKAD?
 
 ---
 
