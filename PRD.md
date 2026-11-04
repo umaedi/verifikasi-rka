@@ -17,7 +17,7 @@
 | ----- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0.1   | 2026-11-03 | Draft awal                                                                                                                                                                                                                                                                      |
 | 0.2   | 2026-11-04 | Disesuaikan dengan hasil Sprint 0: status master `konflik` (FR-03, D14), format kode rekening kanonis (D15), `master_hierarki` dan kolom master lengkap (§8), sifat sumber per dokumen×bagian (FR-07b), pemakaian master `provisional` (FR-07c), rule ORG + skor (§7), Lampiran A untuk semua versi, perbaikan inkonsistensi status/severity |
-| 0.2.1 | 2026-11-04 | Keputusan D16 (VR-02 tetap Error), D17 (master `provisional` dipakai selama uji coba), D18 (kode pengganti heuristik)                                                                                                                                                                                |
+| 0.2.1 | 2026-11-04 | Keputusan D16 (VR-02 tetap Error), D17 (master `provisional` dipakai selama uji coba), D18 (kode pengganti heuristik), D19 (rumus skor)                                                                                                                                                                                |
 
 ---
 
@@ -285,7 +285,7 @@ Severity: **E** = Error (wajib diperbaiki), **W** = Warning (perlu justifikasi),
 
 ### 7.6 Skor kepatuhan
 
-Rumus sementara (prototipe, **belum ditetapkan** — §14, pertanyaan 4):
+Rumus yang dipakai selama uji coba (D19):
 
 ```
 skor = max(0, 100 − 20·E − 5·W − 1·I)
@@ -464,13 +464,13 @@ Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikas
 | D16 | VR-02 tetap **Error** walaupun dokumen disusun sebelum penonaktifan berlaku (kode aktif pada tanggal dokumen, nonaktif pada tanggal acuan); pesan temuan menjelaskan kondisi tanggal tersebut dan kewajiban penyesuaian pada pergeseran/perubahan berikutnya. VR-21 (Error) tetap untuk dokumen yang disusun pada/setelah penonaktifan | ✅ ditetapkan (2026-11-04) |
 | D17 | Selama tahap uji coba, rule engine memakai master `provisional` (dengan penanda `master_provisional` pada temuan); fokus uji coba adalah alur berjalan dan hasil sesuai ekspektasi. Kebenaran isi master diuji bersama BPKAD | ✅ ditetapkan (2026-11-04) |
 | D18 | Kode pengganti sub-kegiatan nonaktif ditentukan **heuristik** selama uji coba: `kode_pengganti` di master bila terisi, selain itu sub-kegiatan aktif dengan indikator identik dalam kegiatan yang sama. Hasil heuristik ditinjau bersama BPKAD; pemetaan resmi (bila ada) menggantikannya | ✅ ditetapkan (2026-11-04) |
+| D19 | Skor kepatuhan selama uji coba: `max(0, 100 − 20·E − 5·W − 1·I)`, hanya temuan `OPEN`/`ACCEPT` yang dihitung (§7.6); bobot dapat dievaluasi ulang setelah 20 dokumen uji | ✅ ditetapkan (2026-11-04) |
 
 ### Pertanyaan yang Masih Terbuka
 
 1. Apakah laporan harus mengikuti format resmi tertentu (mis. kertas kerja pemeriksaan BPKAD)?
 2. Apakah diperlukan dukungan multi-tahun anggaran dan perbandingan antar tahun?
 3. Apakah ada API SIPD yang tersedia untuk integrasi Fase 2?
-4. **Rumus skor kepatuhan**: setujui rumus sementara §7.6 atau tetapkan bobot lain / skor per kategori?
 
 ---
 
@@ -518,7 +518,7 @@ Rentang halaman asli per dokumen (sumber kebenaran: `data/manifest/scope.json`):
 
 ### Lampiran B — Contoh keluaran temuan
 
-Keluaran prototipe `verify_dppa.py` untuk sampel DPPA Tulang Bawang (tanggal dokumen 16-03-2026, tanggal acuan 04-11-2026; 1 E, 8 W, 2 I; skor sementara 38). Kutipan:
+Keluaran prototipe `verify_dppa.py` untuk sampel DPPA Tulang Bawang (tanggal dokumen 16-03-2026, tanggal acuan 04-11-2026; 1 E, 8 W, 2 I; skor 38). Kutipan:
 
 | Hal. | Baris / item              | Kode                | Rule  | Sev | Pesan                                                                                                                       | Rujukan                                     |
 | ---- | ------------------------- | ------------------- | ----- | --- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |

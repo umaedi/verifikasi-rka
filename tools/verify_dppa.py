@@ -34,7 +34,7 @@ REK_RE = re.compile(r"^\d(?:\.\d{1,5}){0,5}$")
 RP_RE = re.compile(r"^-?\(?Rp-?[\d.]+(?:,\d+)?\)?$")
 LEVEL_IND = ("capaian", "masukan", "keluaran", "hasil")
 
-# skor kepatuhan sementara (PRD belum mendefinisikan rumus)
+# skor kepatuhan selama uji coba (PRD D19, §7.6)
 BOBOT = {"E": 20, "W": 5, "I": 1}
 
 
