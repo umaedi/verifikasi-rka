@@ -1,6 +1,7 @@
 import { CircleAlert, Download, Info, TriangleAlert } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { DeleteDocumentButton } from "@/components/DeleteDocumentButton";
 import { FindingsPanel, type FindingView } from "@/components/FindingsPanel";
 import { ProgressStepper } from "@/components/ProgressStepper";
 import { Badge, Card, PageHeader, StatCard } from "@/components/ui";
@@ -32,7 +33,7 @@ function SkorRing({ skor }: { skor: number }) {
 }
 
 export default async function DokumenPage({ params }: PageProps<"/dokumen/[id]">) {
-  await requireUser();
+  const user = await requireUser();
   const { id } = await params;
   const doc = await prisma.document.findUnique({
     where: { id },
@@ -79,11 +80,14 @@ export default async function DokumenPage({ params }: PageProps<"/dokumen/[id]">
           </span>
         }
         action={
-          selesai && (
-            <a href={`/api/dokumen/${doc.id}/ekspor`} className="btn btn-primary">
-              <Download size={16} /> Ekspor Excel
-            </a>
-          )
+          <div className="flex gap-2">
+            {user.role === "admin" && <DeleteDocumentButton documentId={doc.id} fileName={doc.fileName} />}
+            {selesai && (
+              <a href={`/api/dokumen/${doc.id}/ekspor`} className="btn btn-primary">
+                <Download size={16} /> Ekspor Excel
+              </a>
+            )}
+          </div>
         }
       />
 
