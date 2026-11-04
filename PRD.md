@@ -1,15 +1,22 @@
 # PRD — Aplikasi Verifikasi RKA/DPPA
 
-| Field               | Nilai                                                                                          |
-| ------------------- | ---------------------------------------------------------------------------------------------- |
-| Nama produk (kerja) | **Verifikasi RKA**                                                                             |
-| Versi dokumen       | 0.1 (draft untuk tinjauan)                                                                     |
-| Tanggal             | 3 November 2026                                                                                |
-| Status              | **Draft — menunggu review**                                                                    |
-| Pemilik produk      | _(isi nama)_                                                                                   |
-| Dokumen acuan       | `docs/ringkasan-sumber-dokumen.md`, Kepmendagri 900.1-861/2026, contoh DPPA Kab. Tulang Bawang |
+| Field               | Nilai                                                                                                                         |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Nama produk (kerja) | **Verifikasi RKA**                                                                                                            |
+| Versi dokumen       | 0.2 (draft, direvisi setelah Sprint 0)                                                                                        |
+| Tanggal             | 4 November 2026                                                                                                               |
+| Status              | **Draft — menunggu review**                                                                                                   |
+| Pemilik produk      | _(isi nama)_                                                                                                                  |
+| Dokumen acuan       | `docs/ringkasan-sumber-dokumen.md`, `data/manifest/scope.json`, Kepmendagri 050-5889/2021 + Perubahan I–IV, contoh DPPA Kab. Tulang Bawang |
 
-> Dokumen ini adalah draft. Bagian **§14 Asumsi & Keputusan** memuat hal-hal yang perlu Anda konfirmasi sebelum masuk desain teknis.
+> Dokumen ini adalah draft. Bagian **§14 Keputusan** memuat keputusan yang sudah ditetapkan dan pertanyaan yang masih perlu Anda konfirmasi.
+
+### Riwayat perubahan
+
+| Versi | Tanggal    | Perubahan                                                                                                                                                                                                                                                                       |
+| ----- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.1   | 2026-11-03 | Draft awal                                                                                                                                                                                                                                                                      |
+| 0.2   | 2026-11-04 | Disesuaikan dengan hasil Sprint 0: status master `konflik` (FR-03, D14), format kode rekening kanonis (D15), `master_hierarki` dan kolom master lengkap (§8), sifat sumber per dokumen×bagian (FR-07b), pemakaian master `provisional` (FR-07c), rule ORG + skor (§7), Lampiran A untuk semua versi, perbaikan inkonsistensi status/severity |
 
 ---
 
@@ -45,7 +52,7 @@ Dibutuhkan alat yang dapat **memeriksa dokumen anggaran secara otomatis, konsist
 | Waktu verifikasi 1 DPPA (≤10 hlm, PDF digital) | < 1 menit                                       |
 | Presisi ekstraksi angka (vol/harga/jumlah)     | ≥ 99%                                           |
 | Presisi ekstraksi teks nomenklatur             | ≥ 98% (PDF digital), ≥ 95% (scan, wajib review) |
-| Recall rule kode tidak aktif                   | 100% (tidak boleh lolos)                        |
+| Recall rule kode tidak aktif                   | 100% (tidak boleh lolos; kode `konflik` dihitung tertangkap bila menghasilkan temuan) |
 | Temuan memiliki rujukan baris + regulasi       | 100%                                            |
 | False positive pada dokumen patuh              | ≤ 2%                                            |
 
@@ -70,7 +77,7 @@ Peran MVP: `admin`, `verifikator`. `operator` dan `pimpinan` masuk Fase 2.
 
 - **Tahap 0 — Master data kabupaten/kota** (prasyarat, dikerjakan lebih dulu):
   - Sumber: Kepmendagri 050-5889/2021 (master dasar) + Perubahan I (900.1.15.5-1317/2023), II (900.1.15.5-3406/2024), III (900.1-2850/2025), IV (900.1-861/2026).
-  - Cakupan: **C** (sub-kegiatan kab/kota), **G** (organisasi kab/kota), **H** (sumber pendanaan), **J** (rekening anggaran/LRA), dan seluruh **penonaktifan** terkait.
+  - Cakupan: **C** (sub-kegiatan kab/kota) beserta hierarki urusan/bidang/program/kegiatan, **G** (organisasi kab/kota), **H** (sumber pendanaan), **J** (rekening anggaran/LRA), dan seluruh **penonaktifan** terkait.
   - I (neraca) dan K (LO) ditunda ke Fase 2.
   - **Tanpa split fisik PDF**: ekstraksi memakai _scope manifest_ (rentang halaman per bagian). File asli tetap utuh, nomor halaman rujukan tidak berubah.
   - Konsolidasi: base + patch berurutan, **versi terbaru menang**, penonaktifan **akumulatif**.
@@ -115,7 +122,7 @@ Review temuan (filter severity, tandai terima/abaikan + alasan)
 Laporan + ekspor (Excel/PDF) ──► riwayat dokumen
 ```
 
-Status dokumen: `DRAFT → EXTRACTING → EXTRACTED → VALIDATED → REVIEWED → FINAL`, dengan `FAILED` untuk kegagalan ekstraksi.
+Status dokumen: `DRAFT → EXTRACTING → EXTRACTED → VALIDATED → REVIEWED → FINAL`. Status samping: `EXTRACTED_NEEDS_REVIEW` (PDF tanpa text layer, lihat FR-01) dan `FAILED` (ekstraksi gagal).
 
 ---
 
@@ -131,7 +138,7 @@ Status dokumen: `DRAFT → EXTRACTING → EXTRACTED → VALIDATED → REVIEWED �
 
 ### FR-02 Ekstraksi terstruktur
 
-- Ekstrak: nomor dokumen, urusan, bidang, program, kegiatan, sub kegiatan, organisasi/unit, sumber dana, lokasi, waktu, alokasi tahun-1/tahun/tahun+1.
+- Ekstrak: nomor dokumen, urusan, bidang, program, kegiatan, sub kegiatan, organisasi/unit, sumber dana, lokasi, waktu, alokasi tahun-1/tahun/tahun+1, tanggal dokumen.
 - Ekstrak tabel indikator (capaian, masukan, keluaran, hasil) sebelum/setelah.
 - Ekstrak baris belanja: kode rekening, uraian, koefisien, satuan, harga, PPN, jumlah, nilai sebelum/setelah, selisih.
 - Ekstrak rekap per sub kegiatan/SKPD dan rencana realisasi bulanan.
@@ -141,25 +148,31 @@ Status dokumen: `DRAFT → EXTRACTING → EXTRACTED → VALIDATED → REVIEWED �
 
 ### FR-03 Pencocokan master
 
-- Cocokkan kode sub-kegiatan, kode rekening, dan sumber dana ke master sesuai **tanggal dokumen**.
-- Bedakan hasil: `VALID`, `TIDAK_DITEMUKAN`, `NONAKTIF`, `NOMENKLATUR_BERBEDA`.
+- Cocokkan kode sub-kegiatan, kode rekening, sumber dana, dan organisasi ke master sesuai **tanggal dokumen** (dan tanggal acuan verifikasi, lihat VR-02/VR-21).
+- Kode rekening dicocokkan dalam **format kanonis** (lebar segmen `1.1.2.2.3.5`, D15); dokumen dan lampiran lama yang memakai lebar `2/4` atau tanpa padding dinormalisasi lebih dulu.
+- Bedakan hasil: `VALID`, `TIDAK_DITEMUKAN`, `NONAKTIF`, `KONFLIK`, `NOMENKLATUR_BERBEDA`.
+  - `KONFLIK`: kode tercantum aktif di lampiran pemutakhiran **dan** di lampiran penonaktifan pada dokumen regulasi yang sama (D14).
 
-**AC**: kode yang ada di daftar penonaktifan **selalu** menghasilkan temuan `ERROR` (bukan warning).
+**AC**:
+- Kode berstatus `nonaktif` pada tanggal acuan **selalu** menghasilkan temuan `ERROR`.
+- Kode berstatus `konflik` **selalu** menghasilkan temuan `WARNING` dengan kedua rujukan halaman (pemutakhiran + penonaktifan) dan pesan "perlu konfirmasi BPKAD"; tidak boleh lolos tanpa temuan.
 
 ### FR-04 Rule engine
 
 - Aturan bersifat deklaratif, ber-versi, dan dapat diaktifkan/nonaktifkan oleh admin.
 - Setiap temuan menyimpan: rule_id, severity, pesan, nilai diharapkan, nilai aktual, rujukan regulasi (bagian + halaman), lokasi baris.
+- Kamus (salah ketik, kata kunci uraian tidak lazim, objek jasa pihak ketiga) disimpan sebagai data yang dapat diubah admin, bukan di kode (prototipe: `data/rules/kamus.json`).
+- Setiap hasil validasi mencatat **cakupan rule**: rule mana yang dievaluasi dan alasan bila tidak (mis. VR-20 tanpa data riwayat).
 
 ### FR-05 Review & keputusan
 
-- Verifikator dapat menandai temuan: `ACCEPT` (temuan valid), `OVERRIDE` (diabaikan), `FALSE_POSITIVE`.
+- Status temuan: `OPEN` (awal), lalu verifikator menandai: `ACCEPT` (temuan valid), `OVERRIDE` (diabaikan), `FALSE_POSITIVE`.
 - Wajib catatan untuk `OVERRIDE` dan `FALSE_POSITIVE`.
-- Skor kepatuhan dihitung ulang setelah review.
+- Skor kepatuhan dihitung ulang setelah review (hanya temuan `OPEN`/`ACCEPT` yang mengurangi skor, §7.6).
 
 ### FR-06 Laporan
 
-- Ringkasan: jumlah temuan per severity, skor kepatuhan, daftar kode nonaktif yang dipakai.
+- Ringkasan: jumlah temuan per severity, skor kepatuhan, daftar kode nonaktif/konflik yang dipakai, jumlah temuan yang bersandar pada master `provisional`.
 - Detail: tabel temuan dengan tautan ke baris dokumen.
 - Ekspor Excel (semua temuan) dan PDF (ringkasan + detail terpilih).
 
@@ -168,25 +181,37 @@ Status dokumen: `DRAFT → EXTRACTING → EXTRACTED → VALIDATED → REVIEWED �
 **FR-07a Ingest & scope manifest**
 
 - Sistem menyimpan daftar dokumen regulasi + SHA-256 + tanggal berlaku.
-- Setiap dokumen memiliki _scope manifest_: bagian (C/G/H/J/penonaktifan) + rentang halaman + level (kab/kota/all).
+- Setiap dokumen memiliki _scope manifest_: bagian (C/G/H/J/penonaktifan) + rentang halaman + level (kab/kota/all) + **sifat** (`snapshot`/`diff`).
 - Ekstraksi **hanya** membaca halaman dalam manifest; **tidak ada split/pemotongan PDF**.
 - Halaman rujukan yang disimpan adalah **halaman asli** dokumen.
 
 **FR-07b Ekstraksi & konsolidasi**
 
-- Ekstraksi tabel berbasis koordinat (bukan teks linier) untuk 9 kolom: kode, bidang urusan, program, kegiatan, sub kegiatan, nomenklatur, kinerja, indikator, satuan.
-- Untuk setiap baris disimpan: `kode`, `uraian`, `kinerja`, `indikator`, `satuan`, `status`, `versi_regulasi`, `sumber_halaman`, `confidence`.
+- Ekstraksi tabel berbasis koordinat (bukan teks linier).
+  - **C**: 5 kolom — kode | nomenklatur | kinerja | indikator | satuan. Level (urusan, bidang, program, kegiatan, sub kegiatan) diturunkan dari jumlah segmen kode.
+  - **G/H/J**: kolom kode per segmen + uraian (G juga flag); kode digabung dari segmen.
+  - Sel kode yang diawali petik (sisa format teks Excel, mis. `'00001`) dibersihkan.
+- Untuk setiap baris disimpan: `kode`, `uraian`, `kinerja`, `indikator`, `satuan`, `status`, `versi_regulasi`, `sumber_halaman`, `halaman_penonaktifan`, `bukti_status`, `kode_sumber` (kode apa adanya di sumber bila berbeda dari kanonis), `confidence`.
 - Konsolidasi: base 2021 → patch 2023 → 2024 → 2025 → 2026, **versi terbaru menang**; kode pada daftar penonaktifan ditandai `nonaktif` dan tidak dihapus.
-- Sifat sumber berbeda per bagian dan harus dihormati: **C/G berupa snapshot penuh** (kode yang absen dari snapshot terbaru = nonaktif, dengan bukti `PENONAKTIFAN_C` bila ada); **H/J berupa diff** (akumulatif — absen dari dokumen berikutnya bukan bukti nonaktif; hanya `PENONAKTIFAN_H`/`PENONAKTIFAN_K` yang menonaktifkan).
+- **Sifat sumber ditetapkan per dokumen × bagian di manifest** dan harus dihormati:
+  - `snapshot` — dokumen memuat daftar lengkap; kode yang absen dari snapshot berikutnya = nonaktif (bukti `PENONAKTIFAN_*` dicatat bila ada; bila tidak, `bukti_status = tidak_tercantum_snapshot_berikut`). Berlaku untuk base 2021 semua bagian, **C** dan **G** pada setiap perubahan, serta H 2024.
+  - `diff` — dokumen hanya memuat baris baru/berubah; absen bukan bukti nonaktif; hanya `PENONAKTIFAN_H`/`PENONAKTIFAN_K` eksplisit yang menonaktifkan. Berlaku untuk **H** dan **J** pada perubahan lainnya.
 - Daftar penonaktifan bersifat **kumulatif** (tahun berikutnya mengulang entri lama); bukti diambil dari kemunculan pertama setelah snapshot terakhir kode tersebut.
+- `PENONAKTIFAN_K` memuat rekening semua akun; hanya akun **4/5/6** yang diterapkan ke master J (akun 1/2/7/8 milik neraca/LO, Fase 2).
+- Kode yang aktif di snapshot terbaru sekaligus tercantum di penonaktifan dokumen yang sama diberi status **`konflik`** (D14), bukan dipilih salah satu.
+- Kunci baris G = `kode + flag + uraian`; kolom urusan G berasal dari sel gabungan yang tidak andal sehingga tidak dipakai sebagai kunci maupun keluaran.
+- **Hierarki** urusan/bidang/program/kegiatan dibangun dari snapshot C ke `master_hierarki`, dengan pemeriksaan integritas: setiap kode aktif harus memiliki induk aktif.
 - Setiap perubahan menyimpan riwayat (`berlaku_mulai`, `berlaku_sampai`, `versi_regulasi`).
 
 **FR-07c Validasi BPKAD**
 
 - Setiap baris master punya `status_validasi`: `provisional | verified | rejected`, plus `verified_by`, `verified_at`, `catatan`.
-- Sistem menghasilkan **paket uji** per batch: (a) Excel baris sampel + kolom penilaian, (b) PDF berisi hanya halaman sumber baris sampel.
-- Strategi sampel: 100% baris ber-`confidence` rendah/anomali, 100% kode penonaktifan terbaru, acak 2% per bagian (min. 100 baris).
-- Master hanya boleh dipakai rule engine berstatus `verified` (baris `provisional` memicu temuan severity `INFO`).
+- Sistem menghasilkan **paket uji** per batch: (a) Excel baris sampel + kolom penilaian (Setuju / Tidak setuju / Koreksi), (b) PDF berisi hanya halaman sumber baris sampel. Paket dibuat per bagian: C, C-hierarki, G, H, J.
+- Strategi sampel: 100% baris ber-`confidence` rendah/anomali (termasuk `konflik`), 100% kode penonaktifan terbaru, acak 2% per bagian (min. 100 baris).
+- Hasil penilaian diimpor kembali dari Excel paket uji: Setuju → `verified`; Tidak setuju → `rejected`; Koreksi → nilai dikoreksi + `verified`, nilai lama disimpan di riwayat.
+- Pemakaian oleh rule engine:
+  - baris `verified` dan `provisional` dipakai; baris `rejected` tidak dipakai (diganti koreksi BPKAD bila ada);
+  - temuan yang bersandar pada baris `provisional` diberi penanda `master_provisional = true` dan dihitung di ringkasan laporan, **bukan** temuan INFO terpisah (mencegah banjir INFO selama master belum divalidasi).
 
 **FR-07d Banding versi**
 
@@ -208,62 +233,97 @@ Severity: **E** = Error (wajib diperbaiki), **W** = Warning (perlu justifikasi),
 
 ### 7.1 Kodefikasi & nomenklatur
 
-| ID    | Aturan                                                                                                     | Severity | Rujukan                             |
-| ----- | ---------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------- |
-| VR-01 | Kode sub-kegiatan harus ada di master yang berlaku pada tanggal dokumen                                    | E        | Lampiran I.B/I.C                    |
-| VR-02 | Kode sub-kegiatan tidak boleh termasuk daftar penonaktifan yang berlaku                                    | E        | Lampiran II.B/II.C + Diktum KEEMPAT |
-| VR-03 | Nomenklatur sub-kegiatan harus identik dengan master (setelah normalisasi spasi, tanda baca, kapitalisasi) | E        | Lampiran I.B/I.C                    |
-| VR-04 | Hierarki kode konsisten: urusan→bidang→program→kegiatan→sub kegiatan (tidak boleh lintas program)          | E        | Lampiran I.B/I.C                    |
-| VR-05 | Kode rekening harus ada di master rekening anggaran dan berjenis belanja (akun 5) untuk baris belanja      | E        | Lampiran I.J                        |
-| VR-06 | Nomenklatur rekening sesuai master (deteksi typo, mis. "Bussines")                                         | W        | Lampiran I.J                        |
-| VR-07 | Sumber dana harus ada di master sumber pendanaan dan konsisten dengan sub kegiatan                         | E        | Lampiran I.H                        |
+| ID    | Aturan                                                                                                                                                  | Severity | Rujukan                             |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------- |
+| VR-01 | Kode sub-kegiatan harus ada di master yang berlaku pada tanggal dokumen                                                                                 | E        | Lampiran I.B/I.C                    |
+| VR-02 | Kode sub-kegiatan tidak boleh termasuk daftar penonaktifan yang berlaku. Sertakan kode pengganti bila dapat ditentukan. Status `konflik` → **W**      | E / W    | Lampiran II.B/II.C + Diktum KEEMPAT |
+| VR-03 | Nomenklatur sub-kegiatan harus identik dengan master (setelah normalisasi spasi, tanda baca, kapitalisasi)                                              | E        | Lampiran I.B/I.C                    |
+| VR-04 | Hierarki kode konsisten: urusan→bidang→program→kegiatan→sub kegiatan (tidak boleh lintas program); kode dan nomenklatur induk sesuai `master_hierarki` | E        | Lampiran I.B/I.C                    |
+| VR-05 | Kode rekening harus ada di master rekening anggaran, aktif, dan berjenis belanja (akun 5) untuk baris belanja                                          | E        | Lampiran I.J                        |
+| VR-06 | Nomenklatur rekening sesuai master; uraian/spesifikasi item bebas salah ketik menurut kamus (mis. "Bussines")                                           | W        | Lampiran I.J; kamus internal        |
+| VR-07 | Sumber dana harus ada di master sumber pendanaan dan konsisten antara header dan rincian                                                                | E        | Lampiran I.H                        |
+| ORG   | Nama organisasi/unit sesuai nomenklatur perangkat daerah (termasuk gabungan urusan)                                                                     | I        | Lampiran I.G                        |
+
+> VR-02 dan tanggal: status master dievaluasi pada **tanggal acuan** verifikasi. Bila kode masih aktif pada **tanggal dokumen**, pesan VR-02 menjelaskan bahwa dokumen disusun sebelum penonaktifan berlaku dan wajib disesuaikan pada pergeseran/perubahan berikutnya (Diktum KEEMPAT huruf b). Severity untuk kasus ini masih terbuka (§14, Q4).
 
 ### 7.2 Kinerja & indikator
 
-| ID    | Aturan                                                                                | Severity | Rujukan          |
-| ----- | ------------------------------------------------------------------------------------- | -------- | ---------------- |
-| VR-08 | Indikator, tolak ukur, dan satuan sub-kegiatan sesuai master                          | W        | Lampiran I.B/I.C |
-| VR-09 | Indikator capaian/masukan/keluaran/hasil terisi; target tidak kosong                  | W        | Format DPPA      |
-| VR-10 | Satuan target konsisten dengan satuan indikator (mis. "Layanan", "Persen", "Dokumen") | W        | Lampiran I.B/I.C |
+| ID    | Aturan                                                                                                                       | Severity | Rujukan          |
+| ----- | ---------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| VR-08 | Indikator, tolak ukur, dan satuan sub-kegiatan sesuai master; indikator identik dengan sub-kegiatan lain → sarankan kode itu | W        | Lampiran I.B/I.C |
+| VR-09 | Indikator capaian/masukan/keluaran/hasil terisi; target tidak kosong                                                         | W        | Format DPPA      |
+| VR-10 | Satuan target konsisten dengan satuan indikator (mis. "Layanan", "Persen", "Dokumen")                                        | W        | Lampiran I.B/I.C |
 
 ### 7.3 Konsistensi & aritmatika
 
-| ID    | Aturan                                                                                       | Severity | Rujukan     |
-| ----- | -------------------------------------------------------------------------------------------- | -------- | ----------- |
-| VR-11 | `jumlah = koefisien × harga × (1 + PPN)` untuk setiap baris                                  | E        | Format DPPA |
-| VR-12 | Jumlah baris = total sub kegiatan; total sub kegiatan = total SKPD                           | E        | Format DPPA |
-| VR-13 | Kolom sebelum/setelah: `selisih = setelah − sebelum` dan total bertambah/berkurang konsisten | E        | Format DPPA |
-| VR-14 | Rekap rencana realisasi bulanan = total alokasi                                              | E        | Format DPPA |
-| VR-15 | Tidak ada baris duplikat (kode + uraian + nilai identik)                                     | W        | —           |
+| ID    | Aturan                                                                                                                         | Severity | Rujukan     |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------ | -------- | ----------- |
+| VR-11 | `jumlah = koefisien × harga × (1 + PPN)` untuk setiap baris                                                                    | E        | Format DPPA |
+| VR-12 | Jumlah baris = nilai rekening = total sub kegiatan = alokasi tahun di header = target indikator masukan; total sub kegiatan = total SKPD | E        | Format DPPA |
+| VR-13 | Kolom sebelum/setelah: `selisih = setelah − sebelum` dan total bertambah/berkurang konsisten                                   | E        | Format DPPA |
+| VR-14 | Rekap rencana realisasi bulanan = total alokasi                                                                                | E        | Format DPPA |
+| VR-15 | Tidak ada baris duplikat (kode + uraian + nilai identik)                                                                       | W        | —           |
 
 ### 7.4 Kewajaran substansi (soft rules)
 
 | ID    | Aturan                                                                                                                           | Severity | Rujukan               |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------- |
 | VR-16 | Spesifikasi item wajib ada dan tidak sekadar mengulang uraian                                                                    | W        | Format DPPA           |
-| VR-17 | PPN 0% pada jasa pihak ketiga perlu justifikasi                                                                                  | W        | Ketentuan perpajakan  |
+| VR-17 | PPN 0% pada jasa pihak ketiga (objek dalam kamus, awal: `5.1.02.02`) perlu justifikasi                                           | W        | Ketentuan perpajakan  |
 | VR-18 | Uraian item tidak lazim untuk objek belanja (mis. langganan AI pada "Jasa Konversi Aplikasi") — berbasis kamus/daftar kata kunci | W        | Kamus internal        |
 | VR-19 | Realisasi 100% pada satu bulan untuk belanja jasa 12 bulan → indikasi perencanaan kas tidak wajar                                | I        | Praktik baik          |
-| VR-20 | Nilai "Alokasi Tahun-1" = 0 padahal ada realisasi/riwayat                                                                        | I        | Format DPPA           |
-| VR-21 | Tanggal dokumen vs masa berlaku master: peringatkan bila dokumen disusun setelah tanggal perubahan tetapi memakai kode lama      | E        | Diktum KEEMPAT/KEENAM |
+| VR-20 | Nilai "Alokasi Tahun-1" = 0 padahal ada realisasi/riwayat (membutuhkan data riwayat anggaran; belum dievaluasi di prototipe)     | I        | Format DPPA           |
+| VR-21 | Dokumen disusun **pada/setelah** tanggal penonaktifan tetapi masih memakai kode lama                                             | E        | Diktum KEEMPAT/KEENAM |
 
-> VR-18 menggunakan kamus kata kunci yang dapat diperluas admin (contoh awal: `chatgpt`, `openai`, `langganan ai`, `netflix`, `spotify`).
+> VR-06, VR-17, dan VR-18 menggunakan kamus yang dapat diperluas admin (contoh awal kata kunci VR-18: `chatgpt`, `openai`, `langganan ai`, `netflix`, `spotify`).
+
+### 7.5 Penanda pada temuan
+
+- `master_provisional` — temuan bersandar pada baris master yang belum divalidasi BPKAD (FR-07c).
+- Rujukan regulasi selalu memuat nomor Kepmendagri + halaman asli; untuk `konflik`, kedua halaman.
+
+### 7.6 Skor kepatuhan
+
+Rumus sementara (prototipe, **belum ditetapkan** — §14, Q5):
+
+```
+skor = max(0, 100 − 20·E − 5·W − 1·I)
+```
+
+Hanya temuan berstatus `OPEN` atau `ACCEPT` yang dihitung.
 
 ---
 
 ## 8. Data Model (konseptual)
 
 ```
-regulation (id, nomor, judul, tanggal_ditetapkan, berlaku_mulai, file_pdf, hash)
-master_subkegiatan (id, kode, urusan, bidang, program, kegiatan, nomenklatur,
-                    kinerja, indikator, satuan, status[aktif|nonaktif],
-                    berlaku_mulai, berlaku_sampai, regulation_id, sumber_halaman)
-master_rekening (id, kode, akun, kelompok, jenis, objek, rincian, sub, uraian,
-                 status, berlaku_mulai, regulation_id, sumber_halaman)
-master_sumber_dana (id, kode, uraian, status, regulation_id, sumber_halaman)
+regulation (id, nomor, judul, tanggal_ditetapkan, berlaku_mulai, file_pdf, hash, urutan[0..4])
+regulation_scope (id, regulation_id, bagian[C|G|H|J|PENONAKTIFAN_C|_H|_K],
+                  halaman_awal, halaman_akhir, level[kabkota|all], sifat[snapshot|diff])
 
-document (id, jenis, tahun_anggaran, nomor, tanggal, skpd, file_path, hash,
-          status, uploaded_by, created_at, rule_version)
+-- kolom bersama semua tabel master_* (selanjutnya disebut <status>):
+--   status[aktif|nonaktif|konflik], versi_regulasi, versi_terakhir_aktif,
+--   berlaku_mulai, berlaku_sampai, sumber_dokumen, sumber_halaman,
+--   halaman_penonaktifan, bukti_status, confidence,
+--   status_validasi[provisional|verified|rejected], verified_by, verified_at, catatan
+master_subkegiatan (id, kode, level, uraian, normalized, kinerja, indikator, satuan,
+                    kode_lama, kode_pengganti, wildcard, <status>)
+master_hierarki    (id, kode, level[urusan|bidang|program|kegiatan], uraian, induk, wildcard, <status>)
+master_organisasi  (id, kode, kode_1..kode_6, level, uraian, flag, <status>)
+master_rekening    (id, kode, kode_sumber, akun, kelompok, jenis, objek, rincian, sub,
+                    level, uraian, tahun_penonaktifan, <status>)
+master_sumber_dana (id, kode, kode_sumber, level, uraian, tahun_penonaktifan, <status>)
+master_history     (id, bagian, kode, regulation_id, uraian, kinerja, indikator, satuan,
+                    halaman, confidence)          -- satu baris per kemunculan di sumber
+master_penonaktifan(id, bagian, kode, regulation_id, uraian, tahun, halaman, confidence)
+master_review      (id, bagian, kode, batch, penilaian[setuju|tidak_setuju|koreksi],
+                    nilai_koreksi, penilai, dinilai_at)
+
+rule (id, rule_id, versi, severity_default, aktif, parameter_json)
+kamus (id, jenis[salah_ketik|uraian_tidak_lazim|objek_jasa_pihak_ketiga], kunci, nilai, aktif)
+
+document (id, jenis, tahun_anggaran, nomor, tanggal, tanggal_acuan, skpd, file_path, hash,
+          status, uploaded_by, created_at, rule_version, skor, cakupan_rule_json)
 document_indicator (id, document_id, level[capaian|masukan|keluaran|hasil],
                     indikator, tolak_ukur_sebelum, target_sebelum,
                     tolak_ukur_setelah, target_setelah)
@@ -271,9 +331,10 @@ document_line (id, document_id, page, row_index, kode_subkegiatan, kode_rekening
                uraian, spesifikasi, volume, satuan, harga, ppn_persen,
                jumlah_sebelum, jumlah_setelah, selisih, sumber_dana)
 document_total (id, document_id, level, label, nilai)
+document_realisasi (id, document_id, bulan, nilai)
 finding (id, document_id, document_line_id, rule_id, severity, message,
-         expected, actual, ref_regulation, ref_page, status[OPEN|ACCEPT|OVERRIDE|FP],
-         note, reviewed_by, reviewed_at)
+         expected, actual, ref_regulation, ref_page, master_provisional,
+         status[OPEN|ACCEPT|OVERRIDE|FALSE_POSITIVE], note, reviewed_by, reviewed_at)
 audit_log (id, actor, action, entity, entity_id, payload, created_at)
 ```
 
@@ -282,6 +343,9 @@ Catatan:
 - Semua nilai uang disimpan sebagai **integer rupiah** (hindari floating point).
 - Teks master disimpan **apa adanya** + kolom `normalized` untuk pencocokan.
 - Kolom `berlaku_mulai/berlaku_sampai` memungkinkan satu kode punya beberapa versi.
+- Kode rekening/sumber dana disimpan dalam format kanonis (D15); `kode_sumber` menyimpan kode asli bila berbeda.
+- `bukti_status` menjelaskan asal status: `snapshot_terakhir`, `penonaktifan` (+ halaman), atau `tidak_tercantum_snapshot_berikut` (nonaktif tanpa bukti eksplisit — prioritas review BPKAD).
+- Prototipe Sprint 0 menyimpan master di SQLite (`data/master/master.sqlite`, `lampiran.sqlite`) dengan kolom yang sama; Sprint 1 memigrasikannya ke PostgreSQL.
 
 ---
 
@@ -289,10 +353,10 @@ Catatan:
 
 1. **Beranda** — daftar dokumen, status, skor; tombol unggah.
 2. **Unggah** — drag & drop, pilih tahun/jenis/SKPD, progres ekstraksi.
-3. **Ringkasan Verifikasi** — kartu skor, jumlah temuan per severity, kode nonaktif yang dipakai, ekspor.
+3. **Ringkasan Verifikasi** — kartu skor, jumlah temuan per severity, kode nonaktif/konflik yang dipakai, ekspor.
 4. **Detail Temuan** — tabel temuan (filter severity/rule), panel kanan: detail + rujukan + aksi review.
 5. **Penampil Dokumen** — PDF di kiri, baris ter-highlight di kanan (sync saat klik temuan).
-6. **Master Data** — daftar kode, pencarian, status aktif/nonaktif, riwayat versi, impor CSV.
+6. **Master Data** — daftar kode, pencarian, status aktif/nonaktif/konflik, status validasi, riwayat versi, impor CSV, ekspor/impor paket uji BPKAD.
 7. **Aturan** — daftar rule, aktif/nonaktif, ambang, kamus kata kunci.
 8. **Pengaturan** — pengguna, peran, logo instansi, format laporan.
 
@@ -330,7 +394,7 @@ Prinsip: setiap temuan maksimal 2 klik dari daftar ke bukti di dokumen.
 
 - **Frontend/Backend**: Next.js (App Router) + TypeScript + Tailwind + shadcn/ui.
 - **DB**: PostgreSQL + Prisma.
-- **Worker**: Python 3.12 + pdfplumber/PyMuPDF untuk ekstraksi koordinat; antrean sederhana (Redis/BullMQ atau tabel job).
+- **Worker**: Python 3.12 + pdfplumber/PyMuPDF untuk ekstraksi koordinat; antrean sederhana (Redis/BullMQ atau tabel job). Cikal bakal worker: `tools/verify_dppa.py` (ekstraksi + VR-01..VR-21) dan pipeline master `tools/` — ditulis kompatibel Python 3.9+.
 - **Penyimpanan file**: volume lokal (MVP), S3-compatible (Fase 2).
 - **Alasan**: ekstraksi tabel PDF jauh lebih andal di Python; sisanya satu bahasa (TypeScript) agar cepat dikembangkan.
 
@@ -340,27 +404,40 @@ Prinsip: setiap temuan maksimal 2 klik dari daftar ke bukti di dokumen.
 
 ## 12. Rencana Rilis
 
-| Fase         | Isi                                                                                                                                         | Estimasi   |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| **Sprint 0** | Pipeline master data: manifest → ekstraksi koordinat (C/G/H/J + penonaktifan) → konsolidasi base+patch → CSV/SQLite/JSONL → paket uji BPKAD | 2–3 minggu |
-| **Sprint 1** | Unggah PDF digital + ekstraksi DPPA + VR-01..VR-07                                                                                          | 2 minggu   |
-| **Sprint 2** | VR-08..VR-15, laporan & ekspor, review temuan                                                                                               | 2 minggu   |
-| **Sprint 3** | VR-16..VR-21, penampil dokumen, audit log, uji akurasi                                                                                      | 2 minggu   |
-| **Fase 2**   | OCR scan, dashboard, multi-SKPD/multi-pemda, integrasi SIPD                                                                                 | TBD        |
+| Fase         | Isi                                                                                                                                         | Estimasi   | Status |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
+| **Sprint 0** | Pipeline master data: manifest → ekstraksi koordinat (C/G/H/J + penonaktifan) → konsolidasi base+patch → CSV/SQLite/JSONL → paket uji BPKAD | 2–3 minggu | ✅ selesai (master `provisional`); bonus: prototipe verifikator `verify_dppa.py` + uji regresi |
+| **Sprint 1** | Unggah PDF digital + ekstraksi DPPA + VR-01..VR-07; migrasi master ke PostgreSQL; impor hasil penilaian BPKAD                               | 2 minggu   | belum mulai |
+| **Sprint 2** | VR-08..VR-15, laporan & ekspor, review temuan                                                                                               | 2 minggu   | — |
+| **Sprint 3** | VR-16..VR-21, penampil dokumen, audit log, uji akurasi                                                                                      | 2 minggu   | — |
+| **Fase 2**   | OCR scan, dashboard, multi-SKPD/multi-pemda, integrasi SIPD                                                                                 | TBD        | — |
 
-Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikasi dengan hasil sesuai ekspektasi manual, tanpa false negative pada VR-01/VR-02/VR-11.
+Hasil Sprint 0 (master per 4 November 2026, seluruhnya `provisional`):
+
+| Bagian                | Aktif  | Nonaktif | Konflik |
+| --------------------- | ------ | -------- | ------- |
+| C sub-kegiatan        | 3.554  | 1.216    | 13      |
+| C hierarki            | 960    | 37       | —       |
+| G organisasi          | 534    | 6        | —       |
+| H sumber pendanaan    | 840    | 200      | —       |
+| J rekening (akun 4–6) | 15.391 | 1.005    | —       |
+
+Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikasi dengan hasil sesuai ekspektasi manual, tanpa false negative pada VR-01/VR-02/VR-11. Sampai Sprint 0, ekstraktor DPPA baru diuji pada 1 dokumen (sampel Tulang Bawang).
 
 ---
 
 ## 13. Risiko & Mitigasi
 
-| Risiko                                          | Dampak                  | Mitigasi                                                                               |
-| ----------------------------------------------- | ----------------------- | -------------------------------------------------------------------------------------- |
-| Master data tidak lengkap (lampiran hanya diff) | Verifikasi tidak akurat | Kumpulkan 050-5889/2021 + Perubahan I–IV atau ekspor SIPD; tandai cakupan master di UI |
-| Ekstraksi PDF SIPD berubah format               | Ekstraksi gagal         | Parser berbasis konfigurasi kolom + uji regresi per format                             |
-| OCR dokumen scan tidak akurat                   | False positive/negative | Tandai "perlu review", wajib konfirmasi manusia                                        |
-| Perubahan regulasi di tengah tahun              | Aturan usang            | Versioning regulasi + tanggal berlaku + peringatan                                     |
-| Dokumen memuat data sensitif                    | Kebocoran               | RBAC, on-prem, enkripsi, retensi terbatas                                              |
+| Risiko                                                       | Dampak                       | Mitigasi                                                                                                                  |
+| ------------------------------------------------------------ | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| Master data tidak lengkap (lampiran perubahan hanya diff)    | Verifikasi tidak akurat      | ✅ Base 2021 + Perubahan I–IV sudah dikonsolidasi; sifat snapshot/diff per bagian di manifest; cakupan ditampilkan di UI     |
+| Kontradiksi di sumber regulasi (kode aktif sekaligus dinonaktifkan) | Error palsu atau kode lolos | Status `konflik` → WARNING + rujukan kedua halaman; keputusan akhir oleh BPKAD (D14)                                     |
+| Format kode berbeda antar versi regulasi                     | Kode valid dianggap tidak ada | Normalisasi ke format kanonis + simpan `kode_sumber` (D15)                                                                |
+| Master belum divalidasi BPKAD                                | Temuan bersandar data salah  | Paket uji per batch, penanda `master_provisional` di temuan, impor hasil penilaian                                        |
+| Ekstraksi PDF SIPD berubah format / variasi tata letak       | Ekstraksi gagal              | Parser berbasis koordinat header + uji regresi berbasis mutasi; kumpulkan ≥ 20 dokumen uji lintas SKPD                     |
+| OCR dokumen scan tidak akurat                                | False positive/negative      | Tandai "perlu review", wajib konfirmasi manusia                                                                           |
+| Perubahan regulasi di tengah tahun                           | Aturan usang                 | Versioning regulasi + tanggal berlaku + peringatan                                                                        |
+| Dokumen memuat data sensitif                                 | Kebocoran                    | RBAC, on-prem, enkripsi, retensi terbatas; PDF sumber & hasil tidak disimpan di repositori kode                            |
 
 ---
 
@@ -369,7 +446,7 @@ Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikas
 | #   | Keputusan                                                                                                                                                                                                                                                                                                                                                              | Status        |
 | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- |
 | D1  | Input MVP: PDF **digital** hasil SIPD (bukan scan)                                                                                                                                                                                                                                                                                                                     | ✅ ditetapkan |
-| D2  | Cakupan master: **kabupaten/kota** (C, G, H, J + penonaktifan terkait, termasuk `PENONAKTIFAN_K` sebagai bukti nonaktif rekening); lampiran I dan K (LO) ditunda ke Fase 2                                                                                                                                                                                             | ✅ ditetapkan |
+| D2  | Cakupan master: **kabupaten/kota** (C, G, H, J + penonaktifan terkait, termasuk `PENONAKTIFAN_K` sebagai bukti nonaktif rekening akun 4/5/6); lampiran I dan K (LO) ditunda ke Fase 2                                                                                                                                                                                  | ✅ ditetapkan |
 | D3  | Single-tenant, satu instance per pemda                                                                                                                                                                                                                                                                                                                                 | ✅ ditetapkan |
 | D4  | Stack: Next.js + PostgreSQL + worker Python                                                                                                                                                                                                                                                                                                                            | ✅ ditetapkan |
 | D5  | Deployment on-prem (Docker)                                                                                                                                                                                                                                                                                                                                            | ✅ ditetapkan |
@@ -378,46 +455,76 @@ Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikas
 | D8  | Tanpa koreksi otomatis dokumen                                                                                                                                                                                                                                                                                                                                         | ✅ ditetapkan |
 | D9  | Integrasi SIPD ditunda ke Fase 2                                                                                                                                                                                                                                                                                                                                       | ✅ ditetapkan |
 | D10 | **Tidak ada split fisik PDF**; memakai scope manifest + rentang halaman                                                                                                                                                                                                                                                                                                | ✅ ditetapkan |
-| D11 | Konsolidasi base 2021 + perubahan 2023→2026, **versi terbaru menang**, penonaktifan akumulatif. Sifat sumber per bagian: **C dan G = snapshot penuh** (kode yang hilang dari snapshot berikutnya otomatis nonaktif); **H dan J = diff/parsial** (kode tidak hilang karena tidak disebut ulang; status nonaktif hanya dari `PENONAKTIFAN_H`/`PENONAKTIFAN_K` eksplisit) | ✅ ditetapkan |
+| D11 | Konsolidasi base 2021 + perubahan 2023→2026, **versi terbaru menang**, penonaktifan akumulatif. Sifat sumber ditetapkan per dokumen × bagian di manifest: **C dan G = snapshot penuh** (kode yang hilang dari snapshot berikutnya otomatis nonaktif); **H dan J = diff/parsial** pada perubahan (kode tidak hilang karena tidak disebut ulang; status nonaktif hanya dari `PENONAKTIFAN_H`/`PENONAKTIFAN_K` eksplisit), dengan pengecualian yang dicatat di manifest (base 2021 dan H 2024 = snapshot) | ✅ ditetapkan |
 | D12 | **Validasi master oleh BPKAD**, status per baris `provisional/verified/rejected`                                                                                                                                                                                                                                                                                       | ✅ ditetapkan |
 | D13 | Urutan versi: 1317/2023 = I, 3406/2024 = II, 2850/2025 = III, 861/2026 = IV                                                                                                                                                                                                                                                                                            | ✅ ditetapkan |
+| D14 | Kode yang tercantum aktif di lampiran pemutakhiran **dan** di lampiran penonaktifan pada dokumen yang sama diberi status master **`konflik`**; rule engine menghasilkan **WARNING** "perlu konfirmasi BPKAD". Kasus nyata: 13 sub-kegiatan program `3.29.05` di Kepmendagri 900.1-861/2026 (Lampiran I.C hal. 2010–2021 vs II.C hal. 2680–2681), terverifikasi visual | ✅ ditetapkan (2026-11-04) |
+| D15 | Format kanonis kode rekening/sumber dana mengikuti SIPD dengan lebar segmen `1.1.2.2.3.5` (mis. `5.1.02.02.001.00046`). Lampiran 2021–2024 dan daftar penonaktifan memakai lebar `2/4` (mis. `5.1.02.02.01.0046`), H sebelum 2024 tanpa padding; semuanya dinormalisasi saat konsolidasi, kode asli disimpan di `kode_sumber` | ✅ diterapkan (Sprint 0) |
 
 ### Pertanyaan yang Masih Terbuka
 
 1. Apakah laporan harus mengikuti format resmi tertentu (mis. kertas kerja pemeriksaan BPKAD)?
 2. Apakah diperlukan dukungan multi-tahun anggaran dan perbandingan antar tahun?
 3. Apakah ada API SIPD yang tersedia untuk integrasi Fase 2?
+4. **Severity VR-02 untuk dokumen yang disusun sebelum penonaktifan berlaku** (kode masih aktif pada tanggal dokumen, nonaktif pada tanggal acuan): tetap **Error** (prototipe saat ini) atau cukup **Warning**? VR-21 tetap Error untuk dokumen yang disusun setelahnya.
+5. **Rumus skor kepatuhan**: setujui rumus sementara §7.6 atau tetapkan bobot lain / skor per kategori?
+6. **Pemakaian master `provisional`** (usulan FR-07c): rule engine tetap memakai baris `provisional` dengan penanda di temuan — mohon konfirmasi.
+7. Kode pengganti untuk sub-kegiatan nonaktif: cukup heuristik (indikator identik dalam kegiatan yang sama), atau perlu tabel pemetaan resmi dari BPKAD?
 
 ---
 
 ## 15. Glosarium
 
-| Istilah      | Arti                                                                        |
-| ------------ | --------------------------------------------------------------------------- |
-| RKA-SKPD     | Rencana Kerja dan Anggaran Satuan Kerja Perangkat Daerah                    |
-| DPA / DPPA   | Dokumen Pelaksanaan Anggaran / Dokumen Pelaksanaan Perubahan Anggaran       |
-| KKN          | Klasifikasi, Kodefikasi, dan Nomenklatur                                    |
-| Sub kegiatan | Unit terkecil nomenklatur perencanaan (kode 6 segmen)                       |
-| Rekening     | Kode akun keuangan daerah (6 segmen: akun.kelompok.jenis.objek.rincian.sub) |
-| Penonaktifan | Daftar kode/nomenklatur yang tidak boleh dipakai lagi (Lampiran II)         |
+| Istilah        | Arti                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------- |
+| RKA-SKPD       | Rencana Kerja dan Anggaran Satuan Kerja Perangkat Daerah                                                      |
+| DPA / DPPA     | Dokumen Pelaksanaan Anggaran / Dokumen Pelaksanaan Perubahan Anggaran                                         |
+| KKN            | Klasifikasi, Kodefikasi, dan Nomenklatur                                                                      |
+| Sub kegiatan   | Unit terkecil nomenklatur perencanaan (kode 6 segmen)                                                         |
+| Rekening       | Kode akun keuangan daerah (6 segmen: akun.kelompok.jenis.objek.rincian.sub; lebar kanonis `1.1.2.2.3.5`)      |
+| Penonaktifan   | Daftar kode/nomenklatur yang tidak boleh dipakai lagi (Lampiran II)                                           |
+| Snapshot / diff | Sifat lampiran: daftar lengkap (absen = nonaktif) / hanya baris baru-berubah (absen ≠ nonaktif)              |
+| Konflik        | Status master untuk kode yang di sumber tercantum aktif sekaligus dinonaktifkan                               |
+| Tanggal acuan  | Tanggal status master yang dipakai verifikasi (default: hari verifikasi); dibedakan dari tanggal dokumen      |
+| Provisional    | Baris master hasil ekstraksi yang belum dinilai BPKAD                                                         |
 
 ---
 
 ### Lampiran A — Pemetaan sumber aturan
 
-| Rule         | Sumber                                                                |
-| ------------ | --------------------------------------------------------------------- |
-| VR-01–VR-04  | Lampiran I.B (hal. 7–1222), I.C (hal. 1223–2219)                      |
-| VR-02, VR-21 | Lampiran II.B (hal. 2399–2561), II.C (hal. 2562–2684); Diktum KEEMPAT |
-| VR-05, VR-06 | Lampiran I.J (hal. 2312–2357)                                         |
-| VR-07        | Lampiran I.H (hal. 2220–2240)                                         |
-| VR-11–VR-20  | Format DPPA (contoh: `5.16 Koordinasi Pemanfaatan Portal...pdf`)      |
+| Rule              | Bagian sumber                                                     |
+| ----------------- | ----------------------------------------------------------------- |
+| VR-01, VR-03, VR-04, VR-08, VR-10 | Lampiran I.C (sub-kegiatan + hierarki kab/kota)  |
+| VR-02, VR-21      | Lampiran II.C (penonaktifan C); Diktum KEEMPAT/KEENAM             |
+| VR-05, VR-06      | Lampiran I.J (rekening) + penonaktifan rekening (I-K)             |
+| VR-07             | Lampiran I.H (sumber pendanaan) + penonaktifan H                  |
+| ORG               | Lampiran I.G (organisasi kab/kota)                                |
+| VR-11–VR-20       | Format DPPA (contoh: `5.16 Koordinasi Pemanfaatan Portal...pdf`); kamus internal |
+
+Rentang halaman asli per dokumen (sumber kebenaran: `data/manifest/scope.json`):
+
+| Bagian            | 050-5889/2021 | 1317/2023 (I) | 3406/2024 (II) | 2850/2025 (III) | 861/2026 (IV) |
+| ----------------- | ------------- | ------------- | -------------- | --------------- | ------------- |
+| C                 | 341–601 (S)   | 1128–2082 (S) | 1126–1897 (S)  | 1109–2093 (S)   | 1223–2219 (S) |
+| G                 | 630–642 (S)   | —             | 1935–1949 (S)  | —               | —             |
+| H                 | 643–660 (S)   | 2083–2084 (D) | 1950–1960 (S)  | 2094–2097 (D)   | 2220–2240 (D) |
+| J                 | 4317–5258 (S) | 2561–2745 (D) | 2297–2416 (D)  | 2882–3105 (D)   | 2312–2357 (D) |
+| Penonaktifan C    | —             | 3194–3266     | 2634–2658      | 3551–3660       | 2562–2684     |
+| Penonaktifan H    | —             | 3267          | 2659–2662      | 3661            | —             |
+| Penonaktifan K    | —             | —             | 2663–2747      | 3662–3674       | —             |
+
+(S) = snapshot, (D) = diff. Tanggal ditetapkan: 27-12-2021, 23-06-2023, 27-08-2024, 31-07-2025, 07-05-2026.
 
 ### Lampiran B — Contoh keluaran temuan
 
-| Baris | Kode                | Rule  | Severity | Pesan                                                                                               |
-| ----- | ------------------- | ----- | -------- | --------------------------------------------------------------------------------------------------- |
-| 12    | 2.16.03.2.02.0025   | VR-02 | E        | Kode dinonaktifkan sejak 7 Mei 2026. Pengganti: 2.16.03.2.02.0042.                                  |
-| 14    | 5.1.02.02.001.00046 | VR-06 | W        | Uraian "WhatsApp Bussines" — kemungkinan typo; master: "Business".                                  |
-| 14    | 5.1.02.02.001.00046 | VR-17 | W        | PPN 0% pada jasa pihak ketiga; lampirkan dasar pembebasan.                                          |
-| 14    | 5.1.02.02.001.00046 | VR-18 | W        | Uraian "Layanan AI ChatGPT Plus" tidak lazim untuk objek "Jasa Konversi Aplikasi/Sistem Informasi". |
+Keluaran prototipe `verify_dppa.py` untuk sampel DPPA Tulang Bawang (tanggal dokumen 16-03-2026, tanggal acuan 04-11-2026; 1 E, 8 W, 2 I; skor sementara 38). Kutipan:
+
+| Hal. | Baris / item              | Kode                | Rule  | Sev | Pesan                                                                                                                       | Rujukan                                     |
+| ---- | ------------------------- | ------------------- | ----- | --- | --------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| 1    | Sub Kegiatan              | 2.16.03.2.02.0025   | VR-02 | E   | Kode dinonaktifkan sejak 2026-05-07. Pengganti: 2.16.03.2.02.0042. Pada tanggal dokumen kode masih berlaku; wajib disesuaikan pada perubahan berikutnya. | Kepmendagri 900.1-861/2026 hal. 2655 (II.C); Diktum KEEMPAT |
+| 1    | Keluaran Sub Kegiatan     | 2.16.03.2.02.0025   | VR-08 | W   | Indikator keluaran identik dengan sub kegiatan aktif 2.16.03.2.02.0042.                                                     | Kepmendagri 900.1-861/2026 hal. 1833        |
+| 2    | Layanan WhatsApp Bussines | 5.1.02.02.001.00046 | VR-06 | W   | Kemungkinan salah ketik: "bussines" → "business".                                                                           | Kamus salah ketik                           |
+| 2    | Layanan AI ChatGPT Plus   | 5.1.02.02.001.00046 | VR-17 | W   | PPN 0% pada belanja jasa pihak ketiga; lampirkan dasar pembebasan.                                                          | Ketentuan perpajakan (PPN)                  |
+| 2    | Layanan AI ChatGPT Plus   | 5.1.02.02.001.00046 | VR-18 | W   | Uraian tidak lazim untuk objek "Belanja Jasa Konversi Aplikasi/Sistem Informasi" (kata kunci: chatgpt, layanan ai).         | Kamus internal VR-18                        |
+| 1    | Organisasi                | 2.16.2.20.2.21.17.0000 | ORG | I  | Nama organisasi tidak sama dengan nomenklatur perangkat daerah gabungan urusan 2.16.2.20.2.21.                              | Lampiran G (Kepmendagri 900.1.15.5-3406/2024) |
+| 3    | Februari                  | —                   | VR-19 | I   | Seluruh anggaran (Rp27.300.000) direncanakan terealisasi pada Februari, padahal pelaksanaan Januari–Desember.               | Praktik baik                                |
