@@ -3,6 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
+import { Prisma } from "@/generated/prisma/client";
 import { apiUser } from "@/lib/api";
 import { audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -51,23 +52,38 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  // nama berkas = hash isinya, jadi berkas yang sudah ada (mis. sisa baris DB yang dihapus)
+  // pasti identik dan aman ditimpa
   const rel = path.join(String(new Date().getFullYear()), `${sha256}.pdf`);
   await mkdir(path.join(uploadDir(), path.dirname(rel)), { recursive: true });
-  await writeFile(path.join(uploadDir(), rel), buf, { flag: "wx" });
+  await writeFile(path.join(uploadDir(), rel), buf);
 
-  const doc = await prisma.document.create({
-    data: {
-      fileName: file.name,
-      filePath: rel,
-      sha256,
-      fileSize: file.size,
-      jenis: meta.data.jenis,
-      tahunAnggaran: meta.data.tahunAnggaran,
-      tanggalAcuan: new Date(`${meta.data.tanggalAcuan}T00:00:00Z`),
-      progress: progressAwal(),
-      uploadedById: auth.user.id,
-    },
-  });
+  let doc;
+  try {
+    doc = await prisma.document.create({
+      data: {
+        fileName: file.name,
+        filePath: rel,
+        sha256,
+        fileSize: file.size,
+        jenis: meta.data.jenis,
+        tahunAnggaran: meta.data.tahunAnggaran,
+        tanggalAcuan: new Date(`${meta.data.tanggalAcuan}T00:00:00Z`),
+        progress: progressAwal(),
+        uploadedById: auth.user.id,
+      },
+    });
+  } catch (e) {
+    // dua unggahan berkas yang sama bersamaan: yang kalah mendapat 409 seperti duplikat biasa
+    if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
+      const lain = await prisma.document.findUnique({ where: { sha256 }, select: { id: true } });
+      return NextResponse.json(
+        { message: "Dokumen yang sama persis baru saja diunggah.", documentId: lain?.id },
+        { status: 409 },
+      );
+    }
+    throw e;
+  }
   await audit(auth.user.id, "upload", "document", doc.id, { fileName: file.name, sha256 });
   return NextResponse.json({ documentId: doc.id }, { status: 201 });
 }
