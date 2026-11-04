@@ -17,6 +17,7 @@
 | ----- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 0.1   | 2026-11-03 | Draft awal                                                                                                                                                                                                                                                                      |
 | 0.2   | 2026-11-04 | Disesuaikan dengan hasil Sprint 0: status master `konflik` (FR-03, D14), format kode rekening kanonis (D15), `master_hierarki` dan kolom master lengkap (§8), sifat sumber per dokumen×bagian (FR-07b), pemakaian master `provisional` (FR-07c), rule ORG + skor (§7), Lampiran A untuk semua versi, perbaikan inkonsistensi status/severity |
+| 0.2.1 | 2026-11-04 | Keputusan D16 (VR-02 tetap Error) dan D17 (master `provisional` dipakai selama uji coba)                                                                                                                                                                                       |
 
 ---
 
@@ -209,7 +210,7 @@ Status dokumen: `DRAFT → EXTRACTING → EXTRACTED → VALIDATED → REVIEWED �
 - Sistem menghasilkan **paket uji** per batch: (a) Excel baris sampel + kolom penilaian (Setuju / Tidak setuju / Koreksi), (b) PDF berisi hanya halaman sumber baris sampel. Paket dibuat per bagian: C, C-hierarki, G, H, J.
 - Strategi sampel: 100% baris ber-`confidence` rendah/anomali (termasuk `konflik`), 100% kode penonaktifan terbaru, acak 2% per bagian (min. 100 baris).
 - Hasil penilaian diimpor kembali dari Excel paket uji: Setuju → `verified`; Tidak setuju → `rejected`; Koreksi → nilai dikoreksi + `verified`, nilai lama disimpan di riwayat.
-- Pemakaian oleh rule engine:
+- Pemakaian oleh rule engine (D17):
   - baris `verified` dan `provisional` dipakai; baris `rejected` tidak dipakai (diganti koreksi BPKAD bila ada);
   - temuan yang bersandar pada baris `provisional` diberi penanda `master_provisional = true` dan dihitung di ringkasan laporan, **bukan** temuan INFO terpisah (mencegah banjir INFO selama master belum divalidasi).
 
@@ -244,7 +245,7 @@ Severity: **E** = Error (wajib diperbaiki), **W** = Warning (perlu justifikasi),
 | VR-07 | Sumber dana harus ada di master sumber pendanaan dan konsisten antara header dan rincian                                                                | E        | Lampiran I.H                        |
 | ORG   | Nama organisasi/unit sesuai nomenklatur perangkat daerah (termasuk gabungan urusan)                                                                     | I        | Lampiran I.G                        |
 
-> VR-02 dan tanggal: status master dievaluasi pada **tanggal acuan** verifikasi. Bila kode masih aktif pada **tanggal dokumen**, pesan VR-02 menjelaskan bahwa dokumen disusun sebelum penonaktifan berlaku dan wajib disesuaikan pada pergeseran/perubahan berikutnya (Diktum KEEMPAT huruf b). Severity untuk kasus ini masih terbuka (§14, Q4).
+> VR-02 dan tanggal: status master dievaluasi pada **tanggal acuan** verifikasi. Bila kode masih aktif pada **tanggal dokumen**, pesan VR-02 menjelaskan bahwa dokumen disusun sebelum penonaktifan berlaku dan wajib disesuaikan pada pergeseran/perubahan berikutnya (Diktum KEEMPAT huruf b). Severity untuk kasus ini tetap **E** (D16).
 
 ### 7.2 Kinerja & indikator
 
@@ -284,7 +285,7 @@ Severity: **E** = Error (wajib diperbaiki), **W** = Warning (perlu justifikasi),
 
 ### 7.6 Skor kepatuhan
 
-Rumus sementara (prototipe, **belum ditetapkan** — §14, Q5):
+Rumus sementara (prototipe, **belum ditetapkan** — §14, pertanyaan 4):
 
 ```
 skor = max(0, 100 − 20·E − 5·W − 1·I)
@@ -460,16 +461,16 @@ Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikas
 | D13 | Urutan versi: 1317/2023 = I, 3406/2024 = II, 2850/2025 = III, 861/2026 = IV                                                                                                                                                                                                                                                                                            | ✅ ditetapkan |
 | D14 | Kode yang tercantum aktif di lampiran pemutakhiran **dan** di lampiran penonaktifan pada dokumen yang sama diberi status master **`konflik`**; rule engine menghasilkan **WARNING** "perlu konfirmasi BPKAD". Kasus nyata: 13 sub-kegiatan program `3.29.05` di Kepmendagri 900.1-861/2026 (Lampiran I.C hal. 2010–2021 vs II.C hal. 2680–2681), terverifikasi visual | ✅ ditetapkan (2026-11-04) |
 | D15 | Format kanonis kode rekening/sumber dana mengikuti SIPD dengan lebar segmen `1.1.2.2.3.5` (mis. `5.1.02.02.001.00046`). Lampiran 2021–2024 dan daftar penonaktifan memakai lebar `2/4` (mis. `5.1.02.02.01.0046`), H sebelum 2024 tanpa padding; semuanya dinormalisasi saat konsolidasi, kode asli disimpan di `kode_sumber` | ✅ diterapkan (Sprint 0) |
+| D16 | VR-02 tetap **Error** walaupun dokumen disusun sebelum penonaktifan berlaku (kode aktif pada tanggal dokumen, nonaktif pada tanggal acuan); pesan temuan menjelaskan kondisi tanggal tersebut dan kewajiban penyesuaian pada pergeseran/perubahan berikutnya. VR-21 (Error) tetap untuk dokumen yang disusun pada/setelah penonaktifan | ✅ ditetapkan (2026-11-04) |
+| D17 | Selama tahap uji coba, rule engine memakai master `provisional` (dengan penanda `master_provisional` pada temuan); fokus uji coba adalah alur berjalan dan hasil sesuai ekspektasi. Kebenaran isi master diuji bersama BPKAD | ✅ ditetapkan (2026-11-04) |
 
 ### Pertanyaan yang Masih Terbuka
 
 1. Apakah laporan harus mengikuti format resmi tertentu (mis. kertas kerja pemeriksaan BPKAD)?
 2. Apakah diperlukan dukungan multi-tahun anggaran dan perbandingan antar tahun?
 3. Apakah ada API SIPD yang tersedia untuk integrasi Fase 2?
-4. **Severity VR-02 untuk dokumen yang disusun sebelum penonaktifan berlaku** (kode masih aktif pada tanggal dokumen, nonaktif pada tanggal acuan): tetap **Error** (prototipe saat ini) atau cukup **Warning**? VR-21 tetap Error untuk dokumen yang disusun setelahnya.
-5. **Rumus skor kepatuhan**: setujui rumus sementara §7.6 atau tetapkan bobot lain / skor per kategori?
-6. **Pemakaian master `provisional`** (usulan FR-07c): rule engine tetap memakai baris `provisional` dengan penanda di temuan — mohon konfirmasi.
-7. Kode pengganti untuk sub-kegiatan nonaktif: cukup heuristik (indikator identik dalam kegiatan yang sama), atau perlu tabel pemetaan resmi dari BPKAD?
+4. **Rumus skor kepatuhan**: setujui rumus sementara §7.6 atau tetapkan bobot lain / skor per kategori?
+5. Kode pengganti untuk sub-kegiatan nonaktif: cukup heuristik (indikator identik dalam kegiatan yang sama), atau perlu tabel pemetaan resmi dari BPKAD?
 
 ---
 
