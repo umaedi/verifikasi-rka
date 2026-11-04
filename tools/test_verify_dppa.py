@@ -7,7 +7,8 @@ Uji regresi verify_dppa.py memakai sampel DPPA Kab. Tulang Bawang.
 3. Mutasi: kesalahan yang disuntikkan harus tertangkap rule yang tepat.
 
 Pemakaian:
-    python3 tools/test_verify_dppa.py
+    python3 tools/test_verify_dppa.py          # master SQLite hasil pipeline
+    .venv/bin/python tools/test_verify_dppa.py --pg   # master PostgreSQL (DATABASE_URL)
 """
 import copy
 import json
@@ -36,7 +37,13 @@ def main():
     doc = v.extract(SAMPEL)
     with open(v.KAMUS, encoding="utf-8") as f:
         kamus = json.load(f)
-    mst = v.Master()
+    if "--pg" in sys.argv:
+        dsn = os.environ.get("DATABASE_URL")
+        if not dsn:
+            sys.exit("--pg butuh DATABASE_URL; jalankan: set -a; . ./.env; set +a")
+        mst = v.Master(dsn)
+    else:
+        mst = v.Master()
 
     # 1. ekstraksi
     h = doc["header"]
@@ -61,6 +68,9 @@ def main():
         rules)
     vr02 = next(t for t in base if t["rule_id"] == "VR-02")
     cek("VR-02 error + pengganti 0042", vr02["severity"] == "E" and vr02["diharapkan"] == "2.16.03.2.02.0042")
+    cek("VR-02 bersandar master provisional", vr02["master_provisional"] is True)
+    cek("VR-16 tidak bersandar master", all(not t["master_provisional"] for t in base
+                                            if t["rule_id"] == "VR-16"))
     cek("tanpa temuan aritmatika", not any(t["rule_id"] in ("VR-11", "VR-12", "VR-13", "VR-14")
                                            for t in base))
 

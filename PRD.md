@@ -3,7 +3,7 @@
 | Field               | Nilai                                                                                                                         |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | Nama produk (kerja) | **Verifikasi RKA**                                                                                                            |
-| Versi dokumen       | 0.2 (draft, direvisi setelah Sprint 0)                                                                                        |
+| Versi dokumen       | 0.3 (draft, direvisi setelah Fase A)                                                                                          |
 | Tanggal             | 4 November 2026                                                                                                               |
 | Status              | **Draft — menunggu review**                                                                                                   |
 | Pemilik produk      | _(isi nama)_                                                                                                                  |
@@ -18,6 +18,7 @@
 | 0.1   | 2026-11-03 | Draft awal                                                                                                                                                                                                                                                                      |
 | 0.2   | 2026-11-04 | Disesuaikan dengan hasil Sprint 0: status master `konflik` (FR-03, D14), format kode rekening kanonis (D15), `master_hierarki` dan kolom master lengkap (§8), sifat sumber per dokumen×bagian (FR-07b), pemakaian master `provisional` (FR-07c), rule ORG + skor (§7), Lampiran A untuk semua versi, perbaikan inkonsistensi status/severity |
 | 0.2.1 | 2026-11-04 | Keputusan D16 (VR-02 tetap Error), D17 (master `provisional` dipakai selama uji coba), D18 (kode pengganti heuristik), D19 (rumus skor)                                                                                                                                                                                |
+| 0.3   | 2026-11-04 | Fase A: aplikasi terpisah yang ditautkan dari SIAPTUBA sebagai modul eksternal + SSO (D20), antrean tabel `documents` (D21); §9 layar aktual, §11 arsitektur aktual, §12 status |
 
 ---
 
@@ -69,6 +70,8 @@ Dibutuhkan alat yang dapat **memeriksa dokumen anggaran secara otomatis, konsist
 | **Pimpinan** (opsional)             | Dashboard ringkas & rekap kepatuhan                              |
 
 Peran MVP: `admin`, `verifikator`. `operator` dan `pimpinan` masuk Fase 2.
+
+Login memakai SSO SIAPTUBA (D20). SIAPTUBA tidak mengirim peran, jadi peran dikelola di aplikasi ini: ID di `ADMIN_SIAPTUBA_IDS` otomatis admin; pengguna lain berstatus "belum ada akses" sampai admin memberinya peran verifikator.
 
 ---
 
@@ -346,20 +349,22 @@ Catatan:
 - Kolom `berlaku_mulai/berlaku_sampai` memungkinkan satu kode punya beberapa versi.
 - Kode rekening/sumber dana disimpan dalam format kanonis (D15); `kode_sumber` menyimpan kode asli bila berbeda.
 - `bukti_status` menjelaskan asal status: `snapshot_terakhir`, `penonaktifan` (+ halaman), atau `tidak_tercantum_snapshot_berikut` (nonaktif tanpa bukti eksplisit — prioritas review BPKAD).
-- Prototipe Sprint 0 menyimpan master di SQLite (`data/master/master.sqlite`, `lampiran.sqlite`) dengan kolom yang sama; Sprint 1 memigrasikannya ke PostgreSQL.
+- Skema fisik: `web/prisma/schema.prisma`. Tabel master memakai nama & kolom yang identik dengan SQLite hasil pipeline (`data/master/*.sqlite`) agar query mesin sama untuk kedua backend; `tools/import_master_pg.py` memuatnya ke PostgreSQL dalam satu transaksi. Riwayat G/H/J digabung di `lampiran_history` (kolom `bagian`).
 
 ---
 
 ## 9. UX / Layar
 
-1. **Beranda** — daftar dokumen, status, skor; tombol unggah.
-2. **Unggah** — drag & drop, pilih tahun/jenis/SKPD, progres ekstraksi.
-3. **Ringkasan Verifikasi** — kartu skor, jumlah temuan per severity, kode nonaktif/konflik yang dipakai, ekspor.
-4. **Detail Temuan** — tabel temuan (filter severity/rule), panel kanan: detail + rujukan + aksi review.
-5. **Penampil Dokumen** — PDF di kiri, baris ter-highlight di kanan (sync saat klik temuan).
-6. **Master Data** — daftar kode, pencarian, status aktif/nonaktif/konflik, status validasi, riwayat versi, impor CSV, ekspor/impor paket uji BPKAD.
-7. **Aturan** — daftar rule, aktif/nonaktif, ambang, kamus kata kunci.
-8. **Pengaturan** — pengguna, peran, logo instansi, format laporan.
+Tampilan mengikuti design system SIAPTUBA (navy `#1E2A5E`, Public Sans, gaya kartu Sneat). Status per layar setelah Fase A:
+
+1. **Beranda** ✅ — statistik (dokumen, selesai, rata-rata skor, total Error), daftar dokumen dengan status, skor, E/W/I.
+2. **Unggah** ✅ — drag & drop, jenis/tahun/tanggal acuan, penjelasan langkah yang akan terjadi.
+3. **Hasil verifikasi** ✅ — stepper progres langsung (unggah → pra-cek → ekstraksi → pencocokan master & rule → hasil), kartu skor, E/W/I, kode nonaktif yang dipakai, identitas dokumen hasil ekstraksi, cakupan rule, ekspor Excel.
+4. **Detail temuan** ✅ — tabel temuan (filter severity/rule/status), panel kanan: seharusnya vs tertulis, rujukan, penanda master provisional, cara rule memeriksa, aksi review + catatan.
+5. **Penampil dokumen** ✅ sebagian — modal PDF yang melompat ke halaman temuan; highlight baris belum ada.
+6. **Cara Kerja** ✅ (tambahan) — alur 7 langkah, basis pengetahuan (regulasi + statistik master langsung dari DB), tabel 21 rule, arti severity & skor, arti status review.
+7. **Master Data** ✅ sebagian — pencarian kode/uraian per bagian, detail status, masa berlaku, pengganti, riwayat versi, daftar penonaktifan; impor CSV & paket uji BPKAD belum.
+8. **Pengguna** ✅ — pemberian peran. **Aturan** dan **Pengaturan** lainnya belum.
 
 Prinsip: setiap temuan maksimal 2 klik dari daftar ke bukti di dokumen.
 
@@ -381,25 +386,27 @@ Prinsip: setiap temuan maksimal 2 klik dari daftar ke bukti di dokumen.
 
 ---
 
-## 11. Arsitektur & Teknologi (usulan)
+## 11. Arsitektur & Teknologi
 
 ```
-[Next.js + TypeScript]  ──REST/Server Actions──  [API/Backend]
-        │                                              │
-        │                                       [PostgreSQL]
-        │                                              │
-        └──────────────► [Worker Ekstraksi (Python)] ◄─┘
-                          pdfplumber / PyMuPDF
-                          (koordinat tabel, OCR opsional)
+SIAPTUBA ──kartu modul eksternal + SSO OAuth2──► web/  Next.js 16 + TypeScript + Prisma 7
+                                                   │   (UI, route handler API, sesi JWT cookie)
+                                                   ▼
+                                              PostgreSQL 16  ◄── worker/ (Python)
+                                       master_* · documents · findings   klaim DRAFT (SKIP LOCKED),
+                                       users · audit_logs                pra-cek → ekstraksi → rule
+                                                   ▲                     (tools/verify_dppa.py)
+                                      tools/import_master_pg.py ◄── pipeline master tools/ (SQLite)
 ```
 
-- **Frontend/Backend**: Next.js (App Router) + TypeScript + Tailwind + shadcn/ui.
-- **DB**: PostgreSQL + Prisma.
-- **Worker**: Python 3.12 + pdfplumber/PyMuPDF untuk ekstraksi koordinat; antrean sederhana (Redis/BullMQ atau tabel job). Cikal bakal worker: `tools/verify_dppa.py` (ekstraksi + VR-01..VR-21) dan pipeline master `tools/` — ditulis kompatibel Python 3.9+.
-- **Penyimpanan file**: volume lokal (MVP), S3-compatible (Fase 2).
+- **Frontend/Backend**: Next.js 16 (App Router, tanpa Cache Components karena semua halaman membaca sesi) + TypeScript + Tailwind 4; komponen sendiri bergaya Sneat (bukan shadcn/ui) agar serupa SIAPTUBA.
+- **DB**: PostgreSQL 16 (server kantor) + Prisma 7 dengan adapter `@prisma/adapter-pg`; migrasi di `web/prisma/migrations`.
+- **Worker**: Python (3.9+; image Docker 3.12) + pdfplumber + psycopg 3. Antrean memakai tabel `documents` (D21): status `DRAFT` diklaim `FOR UPDATE SKIP LOCKED`, kolom `progress` diperbarui per langkah untuk stepper UI, dokumen terkunci > 15 menit ditandai `FAILED`.
+- **Penyimpanan file**: folder `UPLOAD_DIR` bersama web & worker (volume Docker); PDF diakses hanya lewat route terautentikasi. S3-compatible di Fase 2.
+- **Login**: SSO SIAPTUBA (OAuth2 authorization code ke Passport SIAPTUBA, profil dari `/api/sso/user`); login pengembangan hanya bila `AUTH_DEV_LOGIN=true` dan ditolak di production. Panduan: `docs/integrasi-siaptuba.md`.
+- **Deployment**: `docker-compose.yml` (web + worker), PostgreSQL eksternal.
 - **Alasan**: ekstraksi tabel PDF jauh lebih andal di Python; sisanya satu bahasa (TypeScript) agar cepat dikembangkan.
 
-> Alternatif: seluruhnya TypeScript (pdfjs-dist + kustom parser) — lebih sederhana untuk deployment, tetapi akurasi tabel lebih rendah.
 
 ---
 
@@ -408,7 +415,9 @@ Prinsip: setiap temuan maksimal 2 klik dari daftar ke bukti di dokumen.
 | Fase         | Isi                                                                                                                                         | Estimasi   | Status |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------- | ------ |
 | **Sprint 0** | Pipeline master data: manifest → ekstraksi koordinat (C/G/H/J + penonaktifan) → konsolidasi base+patch → CSV/SQLite/JSONL → paket uji BPKAD | 2–3 minggu | ✅ selesai (master `provisional`); bonus: prototipe verifikator `verify_dppa.py` + uji regresi |
-| **Sprint 1** | Unggah PDF digital + ekstraksi DPPA + VR-01..VR-07; migrasi master ke PostgreSQL; impor hasil penilaian BPKAD                               | 2 minggu   | belum mulai |
+| **Fase A**   | Aplikasi web + worker: SSO, unggah, antrean, stepper progres, hasil & skor, review temuan, ekspor Excel, Cara Kerja, Master Data, Pengguna; master di PostgreSQL; Docker | — | ✅ selesai (2026-11-04); belum: impor penilaian BPKAD, ekspor PDF, highlight baris, layar Aturan |
+| **Fase B**   | AI agent pendamping verifikasi (penjelasan temuan, tanya-jawab dokumen, telaah kewajaran) dengan basis pengetahuan master + regulasi | — | belum mulai |
+| **Sprint 1** | (digantikan Fase A) Unggah PDF digital + ekstraksi DPPA + VR-01..VR-07; migrasi master ke PostgreSQL; impor hasil penilaian BPKAD | 2 minggu   | sebagian besar di Fase A |
 | **Sprint 2** | VR-08..VR-15, laporan & ekspor, review temuan                                                                                               | 2 minggu   | — |
 | **Sprint 3** | VR-16..VR-21, penampil dokumen, audit log, uji akurasi                                                                                      | 2 minggu   | — |
 | **Fase 2**   | OCR scan, dashboard, multi-SKPD/multi-pemda, integrasi SIPD                                                                                 | TBD        | — |
@@ -423,7 +432,7 @@ Hasil Sprint 0 (master per 4 November 2026, seluruhnya `provisional`):
 | H sumber pendanaan    | 840    | 200      | —       |
 | J rekening (akun 4–6) | 15.391 | 1.005    | —       |
 
-Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikasi dengan hasil sesuai ekspektasi manual, tanpa false negative pada VR-01/VR-02/VR-11. Sampai Sprint 0, ekstraktor DPPA baru diuji pada 1 dokumen (sampel Tulang Bawang).
+Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikasi dengan hasil sesuai ekspektasi manual, tanpa false negative pada VR-01/VR-02/VR-11. Sampai Fase A, ekstraktor DPPA baru diuji pada 1 dokumen (sampel Tulang Bawang); hasil lewat aplikasi identik dengan prototipe (skor 38, 1 E / 8 W / 2 I).
 
 ---
 
@@ -465,6 +474,8 @@ Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikas
 | D17 | Selama tahap uji coba, rule engine memakai master `provisional` (dengan penanda `master_provisional` pada temuan); fokus uji coba adalah alur berjalan dan hasil sesuai ekspektasi. Kebenaran isi master diuji bersama BPKAD | ✅ ditetapkan (2026-11-04) |
 | D18 | Kode pengganti sub-kegiatan nonaktif ditentukan **heuristik** selama uji coba: `kode_pengganti` di master bila terisi, selain itu sub-kegiatan aktif dengan indikator identik dalam kegiatan yang sama. Hasil heuristik ditinjau bersama BPKAD; pemetaan resmi (bila ada) menggantikannya | ✅ ditetapkan (2026-11-04) |
 | D19 | Skor kepatuhan selama uji coba: `max(0, 100 − 20·E − 5·W − 1·I)`, hanya temuan `OPEN`/`ACCEPT` yang dihitung (§7.6); bobot dapat dievaluasi ulang setelah 20 dokumen uji | ✅ ditetapkan (2026-11-04) |
+| D20 | Aplikasi **terpisah** dari SIAPTUBA (repo `verifikasi-rka`, stack D4), didaftarkan di SIAPTUBA sebagai **sub-modul eksternal BPKAD** dan memakai **SSO SIAPTUBA**; peran dikelola di aplikasi ini | ✅ ditetapkan (2026-11-04) |
+| D21 | Database aplikasi di PostgreSQL server kantor (`verifikasi_rka`, akses via VPN); antrean worker memakai tabel `documents`, tanpa Redis | ✅ ditetapkan (2026-11-04) |
 
 ### Pertanyaan yang Masih Terbuka
 

@@ -1,32 +1,74 @@
-# Verifikasi RKA/DPPA
+# Verifikasi RKA
 
-Verifikasi dokumen RKA/DPPA SKPD terhadap master Kepmendagri 050-5889/2021
-beserta Perubahan I–IV. Spesifikasi lengkap ada di [PRD.md](PRD.md).
+Verifikasi DPPA/RKA-SKPD terhadap master Kepmendagri 050-5889/2021 beserta
+Perubahan I–IV. Spesifikasi lengkap ada di [PRD.md](PRD.md). Aplikasi berdiri
+sendiri dan ditautkan dari portal SIAPTUBA sebagai modul eksternal dengan login
+SSO ([docs/integrasi-siaptuba.md](docs/integrasi-siaptuba.md)).
 
 ## Status
 
-Sprint 0 (master data + prototipe verifikator) selesai, dengan seluruh master
-masih berstatus `provisional` sampai divalidasi BPKAD.
+- Sprint 0 selesai: master data (status `provisional`, menunggu validasi BPKAD).
+- Fase A selesai: aplikasi web + worker (unggah → verifikasi → review → ekspor Excel).
+- Fase B (AI agent pendamping verifikasi) belum dimulai.
 
-## Isi repo
+## Arsitektur
+
+```
+SIAPTUBA ──kartu eksternal + SSO──► web/      Next.js 16 + Prisma 7 (UI, API, login)
+                                      │
+                                 PostgreSQL ◄── worker/  Python: antrean dokumen,
+                                 (master,        memanggil tools/verify_dppa.py
+                                  dokumen,
+                                  temuan)  ◄── tools/import_master_pg.py
+                                                 (master hasil pipeline tools/)
+```
 
 | Path | Isi |
 |------|-----|
-| `PRD.md` | Product requirements |
-| `docs/` | Ringkasan dokumen sumber |
+| `web/` | Aplikasi Next.js: halaman Beranda, Unggah, Hasil verifikasi, Cara Kerja, Master Data, Pengguna; skema DB `web/prisma/schema.prisma` |
+| `worker/worker.py` | Worker antrean (tabel `documents`, `FOR UPDATE SKIP LOCKED`), memperbarui progres per langkah |
+| `tools/verify_dppa.py` | Mesin ekstraksi + rule VR-01..VR-21 (master SQLite atau PostgreSQL) |
+| `tools/import_master_pg.py` | Memuat `data/master/*.sqlite` ke PostgreSQL |
+| `tools/extract_*.py`, `tools/consolidate*.py`, `tools/build_review_packets.py` | Pipeline master dari PDF Kepmendagri |
 | `data/manifest/scope.json` | Rentang halaman tiap bagian lampiran per dokumen, sifat snapshot/diff |
 | `data/rules/kamus.json` | Kamus salah ketik & uraian tidak lazim (VR-06, VR-18) |
-| `tools/` | Pipeline ekstraksi, konsolidasi, paket review, verifikator |
-| `extracted/ocr.swift` | OCR halaman scan (macOS Vision) |
 
-Tidak disimpan di git (lihat `.gitignore`): PDF sumber, `extracted/*.txt`,
-dan hasil turunan di `data/raw`, `data/master`, `data/review`, `data/hasil`,
-`logs`. Semuanya dapat dibangun ulang dengan langkah di bawah.
+Tidak disimpan di git: PDF sumber, `.env`, `storage/` (unggahan), dan hasil turunan
+`extracted/*.txt`, `data/raw`, `data/master`, `data/review`, `data/hasil`, `logs`.
 
-## Menjalankan
+## Konfigurasi
 
-Butuh Python 3.9+ dan `pip install -r requirements.txt`. Letakkan kelima PDF
-Kepmendagri (nama file sesuai `data/manifest/scope.json`) di root repo.
+Satu berkas `.env` di root repo dipakai web, worker, dan tools (`web/.env` adalah
+symlink ke `../.env`). Salin dari [.env.example](.env.example).
+
+## Menjalankan (pengembangan)
+
+Butuh Python 3.9+, Node 22, dan akses ke PostgreSQL.
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+cd web && npm install && ln -sf ../.env .env
+npx prisma migrate deploy && npx prisma generate && cd ..
+.venv/bin/python tools/import_master_pg.py        # butuh data/master/*.sqlite (lihat Pipeline master)
+
+.venv/bin/python worker/worker.py                  # terminal 1
+cd web && npm run dev                              # terminal 2 → http://localhost:3000
+```
+
+Tanpa kredensial SSO, set `AUTH_DEV_LOGIN=true` di `.env` untuk login pengembangan
+(ditolak otomatis bila `NODE_ENV=production`).
+
+## Deployment on-prem
+
+```sh
+cd web && npx prisma migrate deploy && cd ..       # sekali per rilis skema
+.venv/bin/python tools/import_master_pg.py         # setiap master diperbarui
+docker compose up -d --build                       # web :3000 + worker, volume unggahan bersama
+```
+
+## Pipeline master
+
+Letakkan kelima PDF Kepmendagri (nama file sesuai `data/manifest/scope.json`) di root repo.
 
 ```sh
 # 1. Ekstraksi mentah -> data/raw/<tahun>-<bagian>.csv
@@ -42,7 +84,15 @@ python3 tools/consolidate_lampiran.py   # organisasi, sumber dana, rekening
 # 3. Paket uji untuk validasi BPKAD -> data/review
 python3 tools/build_review_packets.py
 
-# 4. Verifikasi satu dokumen -> data/hasil/<slug>/
-python3 tools/verify_dppa.py dok.pdf --tanggal-acuan 2026-11-04
-python3 tools/test_verify_dppa.py       # uji regresi (butuh PDF sampel)
+# 4. Muat ke PostgreSQL aplikasi
+.venv/bin/python tools/import_master_pg.py
+```
+
+## Uji
+
+```sh
+python3 tools/test_verify_dppa.py                  # mesin, master SQLite (butuh PDF sampel)
+set -a; . ./.env; set +a
+.venv/bin/python tools/test_verify_dppa.py --pg    # mesin, master PostgreSQL
+cd web && npx tsc --noEmit && npx eslint src
 ```

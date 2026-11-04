@@ -16,3 +16,11 @@ __pycache__/
 *.pyc
 .venv/
 .DS_Store
+
+# Kredensial
+.env
+.env.*
+!.env.example
+
+# Unggahan dokumen (berisi data anggaran)
+storage/

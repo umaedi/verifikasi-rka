@@ -1,0 +1,385 @@
+// Skema database aplikasi Verifikasi RKA (PRD §8).
+//
+// Tabel master_* dan *_history diisi oleh tools/import_master_pg.py dari artefak
+// pipeline (data/master/*.sqlite) dan dibaca worker Python. Nama tabel & kolomnya
+// sengaja identik dengan SQLite agar query verify_dppa.py sama untuk kedua backend;
+// teks kosong ("") berarti tidak ada nilai, tanggal disimpan sebagai teks ISO.
+// Tabel aplikasi (users, documents, findings, audit_logs) ditulis web + worker.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ------------------------------------------------------------------ regulasi
+
+model Regulation {
+  id         String @id // mis. kepmendagri-900.1-861-2026 (data/manifest/scope.json)
+  short      String
+  nomor      String
+  judul      String
+  ditetapkan String // YYYY-MM-DD
+  fileName   String @map("file_name")
+  sections   Json // bagian, halaman, level, sifat
+
+  @@map("regulations")
+}
+
+model MasterImport {
+  id         Int      @id @default(autoincrement())
+  importedAt DateTime @default(now()) @map("imported_at") @db.Timestamptz
+  sourceHash String   @map("source_hash") // sha256 master.sqlite + lampiran.sqlite
+  counts     Json
+
+  @@map("master_imports")
+}
+
+// ------------------------------------------------------------------ master (C)
+
+model MasterSubkegiatan {
+  kode                 String @id
+  level                String
+  uraian               String
+  kinerja              String @default("")
+  indikator            String @default("")
+  satuan               String @default("")
+  status               String // aktif | nonaktif | konflik
+  versi_regulasi       String @default("")
+  versi_terakhir_aktif String @default("")
+  berlaku_mulai        String @default("")
+  berlaku_sampai       String @default("")
+  sumber_dokumen       String @default("")
+  sumber_halaman       String @default("")
+  halaman_penonaktifan String @default("")
+  bukti_status         String @default("")
+  kode_lama            String @default("")
+  kode_pengganti       String @default("")
+  wildcard             String @default("")
+  confidence           Float
+  status_validasi      String @default("provisional")
+  verified_by          String @default("")
+  verified_at          String @default("")
+  catatan              String @default("")
+
+  @@index([status])
+  @@map("master_subkegiatan")
+}
+
+model MasterHierarki {
+  kode                 String @id
+  level                String // urusan | bidang | program | kegiatan
+  uraian               String
+  induk                String @default("")
+  status               String
+  versi_terakhir_aktif String @default("")
+  berlaku_mulai        String @default("")
+  berlaku_sampai       String @default("")
+  sumber_dokumen       String @default("")
+  sumber_halaman       String @default("")
+  wildcard             String @default("")
+  confidence           Float
+  status_validasi      String @default("provisional")
+  catatan              String @default("")
+
+  @@map("master_hierarki")
+}
+
+model SubkegiatanHistory {
+  id         Int    @id @default(autoincrement())
+  kode       String
+  versi      String
+  short      String
+  level      String
+  uraian     String
+  kinerja    String @default("")
+  indikator  String @default("")
+  satuan     String @default("")
+  halaman    Int
+  confidence Float
+
+  @@index([kode])
+  @@map("subkegiatan_history")
+}
+
+model Penonaktifan {
+  id         Int    @id @default(autoincrement())
+  kode       String
+  versi      String
+  short      String
+  uraian     String
+  halaman    Int
+  confidence Float
+
+  @@index([kode])
+  @@map("penonaktifan")
+}
+
+// ------------------------------------------------------------------ master (G/H/J)
+
+model MasterOrganisasi {
+  id                   Int    @id @default(autoincrement())
+  kode                 String
+  level                String
+  uraian               String
+  kode_1               String @default("")
+  kode_2               String @default("")
+  kode_3               String @default("")
+  kode_4               String @default("")
+  kode_5               String @default("")
+  kode_6               String @default("")
+  urusan               String @default("")
+  flag                 String @default("")
+  status               String
+  versi_regulasi       String @default("")
+  versi_terakhir_aktif String @default("")
+  berlaku_mulai        String @default("")
+  berlaku_sampai       String @default("")
+  sumber_dokumen       String @default("")
+  sumber_halaman       String @default("")
+  halaman_penonaktifan String @default("")
+  tahun_penonaktifan   String @default("")
+  bukti_status         String @default("")
+  confidence           Float
+  status_validasi      String @default("provisional")
+  verified_by          String @default("")
+  verified_at          String @default("")
+  catatan              String @default("")
+
+  @@index([kode])
+  @@map("master_organisasi")
+}
+
+model MasterSumberPendanaan {
+  kode                 String @id
+  level                String
+  uraian               String
+  kode_1               String @default("")
+  kode_2               String @default("")
+  kode_3               String @default("")
+  kode_4               String @default("")
+  kode_5               String @default("")
+  kode_6               String @default("")
+  urusan               String @default("")
+  flag                 String @default("")
+  status               String
+  versi_regulasi       String @default("")
+  versi_terakhir_aktif String @default("")
+  berlaku_mulai        String @default("")
+  berlaku_sampai       String @default("")
+  sumber_dokumen       String @default("")
+  sumber_halaman       String @default("")
+  halaman_penonaktifan String @default("")
+  tahun_penonaktifan   String @default("")
+  bukti_status         String @default("")
+  confidence           Float
+  status_validasi      String @default("provisional")
+  verified_by          String @default("")
+  verified_at          String @default("")
+  catatan              String @default("")
+
+  @@map("master_sumber_pendanaan")
+}
+
+model MasterRekening {
+  kode                 String @id
+  level                String
+  uraian               String
+  kode_1               String @default("")
+  kode_2               String @default("")
+  kode_3               String @default("")
+  kode_4               String @default("")
+  kode_5               String @default("")
+  kode_6               String @default("")
+  urusan               String @default("")
+  flag                 String @default("")
+  status               String
+  versi_regulasi       String @default("")
+  versi_terakhir_aktif String @default("")
+  berlaku_mulai        String @default("")
+  berlaku_sampai       String @default("")
+  sumber_dokumen       String @default("")
+  sumber_halaman       String @default("")
+  halaman_penonaktifan String @default("")
+  tahun_penonaktifan   String @default("")
+  bukti_status         String @default("")
+  confidence           Float
+  status_validasi      String @default("provisional")
+  verified_by          String @default("")
+  verified_at          String @default("")
+  catatan              String @default("")
+
+  @@map("master_rekening")
+}
+
+model LampiranHistory {
+  id         Int    @id @default(autoincrement())
+  bagian     String // G | H | J
+  kode       String
+  versi      String
+  short      String
+  level      String
+  uraian     String
+  halaman    Int
+  confidence Float
+
+  @@index([bagian, kode])
+  @@map("lampiran_history")
+}
+
+model PenonaktifanLampiran {
+  id         Int    @id @default(autoincrement())
+  section    String // H | J
+  kode       String
+  versi      String
+  short      String
+  uraian     String
+  tahun      String @default("")
+  halaman    Int
+  confidence Float
+
+  @@index([kode])
+  @@map("penonaktifan_lampiran")
+}
+
+// ------------------------------------------------------------------ aplikasi
+
+enum Role {
+  admin
+  verifikator
+  none // login SSO berhasil, belum diberi akses oleh admin
+
+  @@map("role")
+}
+
+enum DocumentStatus {
+  DRAFT // antre, menunggu worker
+  EXTRACTING
+  EXTRACTED
+  EXTRACTED_NEEDS_REVIEW // PDF tanpa text layer (FR-01)
+  VALIDATED
+  REVIEWED
+  FINAL
+  FAILED
+
+  @@map("document_status")
+}
+
+enum Severity {
+  E
+  W
+  I
+
+  @@map("severity")
+}
+
+enum FindingStatus {
+  OPEN
+  ACCEPT
+  OVERRIDE
+  FALSE_POSITIVE
+
+  @@map("finding_status")
+}
+
+model User {
+  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  siaptubaId  String?   @unique @map("siaptuba_id")
+  nama        String
+  email       String?
+  photo       String?
+  opdId       String?   @map("opd_id")
+  opdNama     String?   @map("opd_nama")
+  role        Role      @default(none)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  lastLoginAt DateTime? @map("last_login_at") @db.Timestamptz
+
+  documents Document[]
+  reviews   Finding[]
+  auditLogs AuditLog[]
+
+  @@map("users")
+}
+
+model Document {
+  id                String         @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  fileName          String         @map("file_name")
+  filePath          String         @map("file_path") // relatif terhadap UPLOAD_DIR
+  sha256            String         @unique
+  fileSize          Int            @map("file_size")
+  jenis             String // DPPA | DPA | RKA
+  tahunAnggaran     Int            @map("tahun_anggaran")
+  tanggalAcuan      DateTime       @map("tanggal_acuan") @db.Date
+  status            DocumentStatus @default(DRAFT)
+  // langkah proses untuk stepper UI: [{kode, label, status, mulai, selesai, detail}]
+  progress          Json           @default("[]")
+  errorMessage      String?        @map("error_message")
+  attempts          Int            @default(0)
+  lockedAt          DateTime?      @map("locked_at") @db.Timestamptz
+  halaman           Int?
+  tanggalDokumen    DateTime?      @map("tanggal_dokumen") @db.Date
+  skpd              String?
+  subKegiatanKode   String?        @map("sub_kegiatan_kode")
+  subKegiatanUraian String?        @map("sub_kegiatan_uraian")
+  totalAnggaran     BigInt?        @map("total_anggaran")
+  skor              Int?
+  jumlahE           Int            @default(0) @map("jumlah_e")
+  jumlahW           Int            @default(0) @map("jumlah_w")
+  jumlahI           Int            @default(0) @map("jumlah_i")
+  ekstraksi         Json?
+  cakupanRule       Json?          @map("cakupan_rule")
+  engineVersion     String?        @map("engine_version")
+  uploadedById      String         @map("uploaded_by") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz
+  processedAt       DateTime?      @map("processed_at") @db.Timestamptz
+
+  uploadedBy User      @relation(fields: [uploadedById], references: [id])
+  findings   Finding[]
+
+  @@index([status, createdAt])
+  @@map("documents")
+}
+
+model Finding {
+  id                String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  documentId        String        @map("document_id") @db.Uuid
+  urutan            Int
+  ruleId            String        @map("rule_id")
+  severity          Severity
+  pesan             String
+  halaman           Int?
+  baris             String?
+  kode              String?
+  diharapkan        String?
+  aktual            String?
+  rujukan           String?
+  masterProvisional Boolean       @default(false) @map("master_provisional")
+  status            FindingStatus @default(OPEN)
+  note              String?
+  reviewedById      String?       @map("reviewed_by") @db.Uuid
+  reviewedAt        DateTime?     @map("reviewed_at") @db.Timestamptz
+
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  reviewedBy User?    @relation(fields: [reviewedById], references: [id])
+
+  @@index([documentId, urutan])
+  @@map("findings")
+}
+
+model AuditLog {
+  id        BigInt   @id @default(autoincrement())
+  actorId   String?  @map("actor_id") @db.Uuid
+  action    String
+  entity    String
+  entityId  String   @map("entity_id")
+  payload   Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  actor User? @relation(fields: [actorId], references: [id])
+
+  @@index([entity, entityId])
+  @@map("audit_logs")
+}

@@ -276,13 +276,32 @@ def extract_realisasi(pages, doc):
 
 # ------------------------------------------------------------------ master
 class Master:
-    def __init__(self):
-        self.m = sqlite3.connect(MASTER_DB)
-        self.m.row_factory = sqlite3.Row
-        self.l = sqlite3.connect(LAMPIRAN_DB)
-        self.l.row_factory = sqlite3.Row
+    """Akses master: PostgreSQL aplikasi bila dsn diberikan, selain itu SQLite hasil
+    pipeline (master.sqlite + lampiran.sqlite di-ATTACH agar nama tabel sama)."""
+
+    def __init__(self, dsn=None):
+        if dsn:
+            import psycopg
+            from psycopg.rows import dict_row
+            self.db = psycopg.connect(dsn, row_factory=dict_row, autocommit=True)
+            self.ph = "%s"
+        else:
+            self.db = sqlite3.connect(MASTER_DB)
+            self.db.row_factory = sqlite3.Row
+            self.db.execute("ATTACH DATABASE ? AS lampiran", (LAMPIRAN_DB,))
+            self.ph = "?"
         with open(MANIFEST, encoding="utf-8") as f:
             self.docs = {d["id"]: d for d in json.load(f)["documents"]}
+
+    def q(self, sql, params=()):
+        return self.db.execute(sql.replace("?", self.ph), params).fetchall()
+
+    def q1(self, sql, params=()):
+        rows = self.q(sql, params)
+        return rows[0] if rows else None
+
+    def close(self):
+        self.db.close()
 
     def ref(self, versi, halaman):
         d = self.docs.get(versi)
@@ -290,10 +309,10 @@ class Master:
         return f"{nama}, hal. {halaman}" if halaman else nama
 
     def subkegiatan(self, kode):
-        return self.m.execute("SELECT * FROM master_subkegiatan WHERE kode=?", (kode,)).fetchone()
+        return self.q1("SELECT * FROM master_subkegiatan WHERE kode=?", (kode,))
 
     def hierarki(self, kode):
-        return self.m.execute("SELECT * FROM master_hierarki WHERE kode=?", (kode,)).fetchone()
+        return self.q1("SELECT * FROM master_hierarki WHERE kode=?", (kode,))
 
     def pengganti(self, row):
         """kode_pengganti master bila ada; selain itu sub kegiatan aktif pada kegiatan
@@ -303,26 +322,26 @@ class Master:
             if r is not None:
                 return r
         keg = ".".join(row["kode"].split(".")[:5])
-        for r in self.m.execute("SELECT * FROM master_subkegiatan WHERE kode LIKE ? AND status='aktif'",
-                                (keg + ".%",)):
+        for r in self.q("SELECT * FROM master_subkegiatan WHERE kode LIKE ? AND status='aktif'",
+                        (keg + ".%",)):
             if row["indikator"] and norm(r["indikator"]) == norm(row["indikator"]):
                 return r
         return None
 
     def cari_indikator(self, teks):
-        return [r for r in self.m.execute("SELECT * FROM master_subkegiatan WHERE status='aktif'")
+        return [r for r in self.q("SELECT * FROM master_subkegiatan WHERE status='aktif'")
                 if norm(r["indikator"]) == norm(teks)]
 
     def rekening(self, kode):
-        return self.l.execute("SELECT * FROM master_rekening WHERE kode=?", (kode,)).fetchone()
+        return self.q1("SELECT * FROM master_rekening WHERE kode=?", (kode,))
 
     def sumber_dana(self, uraian):
-        return [r for r in self.l.execute("SELECT * FROM master_sumber_pendanaan")
+        return [r for r in self.q("SELECT * FROM master_sumber_pendanaan")
                 if norm(r["uraian"]) == norm(uraian)]
 
     def organisasi(self, prefix):
-        return self.l.execute("SELECT * FROM master_organisasi WHERE kode LIKE ? AND flag=''",
-                              (prefix + ".%",)).fetchall()
+        return self.q("SELECT * FROM master_organisasi WHERE kode LIKE ? AND flag=''",
+                      (prefix + ".%",))
 
 
 def status_pada(row, tgl):
@@ -340,11 +359,17 @@ def status_pada(row, tgl):
 
 # ------------------------------------------------------------------ validasi
 class Temuan(list):
-    def add(self, rule, sev, pesan, lokasi=None, kode="", diharapkan="", aktual="", rujukan=""):
+    def add(self, rule, sev, pesan, lokasi=None, kode="", diharapkan="", aktual="", rujukan="",
+            master=False):
+        """master: baris master yang menjadi dasar temuan (None = kode tidak ada di master),
+        False bila temuan tidak bersandar pada master. Dasar yang belum diverifikasi BPKAD
+        ditandai master_provisional (PRD FR-07c, D17)."""
         self.append({"rule_id": rule, "severity": sev, "pesan": pesan,
                      "halaman": (lokasi or {}).get("halaman", ""),
                      "baris": (lokasi or {}).get("baris", ""), "kode": kode,
                      "diharapkan": diharapkan, "aktual": aktual, "rujukan": rujukan,
+                     "master_provisional": master is not False and
+                     (master is None or master["status_validasi"] != "verified"),
                      "status": "OPEN"})
 
 
@@ -365,12 +390,12 @@ def validate(doc, mst, kamus, tgl_acuan):
     st_dok = status_pada(row, tgl_dok) if tgl_dok else None
     if row is None:
         T.add("VR-01", "E", "Kode sub kegiatan tidak ditemukan pada master kab/kota.", loc_sk,
-              sk_kode, aktual=sk_kode)
+              sk_kode, aktual=sk_kode, master=None)
     elif st_acuan == "konflik":
         T.add("VR-02", "W", "Kode bertentangan di sumber regulasi: tercantum di pemutakhiran "
               "sekaligus penonaktifan. Perlu konfirmasi BPKAD.", loc_sk, sk_kode,
               rujukan=f"{mst.ref(row['sumber_dokumen'], row['sumber_halaman'])}; "
-                      f"{mst.ref(row['versi_regulasi'], row['halaman_penonaktifan'])}")
+                      f"{mst.ref(row['versi_regulasi'], row['halaman_penonaktifan'])}", master=row)
     elif st_acuan == "nonaktif":
         pg = mst.pengganti(row)
         dok_note = ""
@@ -383,15 +408,15 @@ def validate(doc, mst, kamus, tgl_acuan):
               + (f" Pengganti: {pg['kode']} — {pg['uraian']}." if pg else "") + dok_note,
               loc_sk, sk_kode, diharapkan=pg["kode"] if pg else "kode aktif", aktual=sk_kode,
               rujukan=mst.ref(row["versi_regulasi"], row["halaman_penonaktifan"]) +
-              " (Lampiran II.C); Diktum KEEMPAT")
+              " (Lampiran II.C); Diktum KEEMPAT", master=row)
         if st_dok == "nonaktif":
             T.add("VR-21", "E", "Dokumen disusun setelah penonaktifan berlaku tetapi masih memakai "
                   "kode lama.", loc_sk, sk_kode, diharapkan=f"tanggal < {row['berlaku_sampai']}",
-                  aktual=str(tgl_dok), rujukan="Diktum KEEMPAT/KEENAM")
+                  aktual=str(tgl_dok), rujukan="Diktum KEEMPAT/KEENAM", master=row)
     if row is not None and norm(row["uraian"]) != norm(sk_uraian):
         T.add("VR-03", "E", "Nomenklatur sub kegiatan berbeda dengan master.", loc_sk, sk_kode,
               diharapkan=row["uraian"], aktual=sk_uraian,
-              rujukan=mst.ref(row["sumber_dokumen"], row["sumber_halaman"]))
+              rujukan=mst.ref(row["sumber_dokumen"], row["sumber_halaman"]), master=row)
 
     # VR-04 hierarki
     ev["VR-04"] = "dievaluasi"
@@ -409,11 +434,11 @@ def validate(doc, mst, kamus, tgl_acuan):
         hr = mst.hierarki(kode)
         if hr is None or hr["status"] != "aktif":
             T.add("VR-04", "E", f"Kode {label.lower()} tidak aktif/tidak ada di master.", loc, kode,
-                  aktual=kode)
+                  aktual=kode, master=hr)
         elif norm(hr["uraian"]) != norm(f.get("uraian")):
             T.add("VR-04", "E", f"Nomenklatur {label.lower()} berbeda dengan master.", loc, kode,
                   diharapkan=hr["uraian"], aktual=f.get("uraian"),
-                  rujukan=mst.ref(hr["sumber_dokumen"], hr["sumber_halaman"]))
+                  rujukan=mst.ref(hr["sumber_dokumen"], hr["sumber_halaman"]), master=hr)
 
     # Organisasi (info; kode organisasi pemda tidak identik dengan format lampiran G)
     org = h.get("Organisasi", {})
@@ -426,7 +451,7 @@ def validate(doc, mst, kamus, tgl_acuan):
                   f"untuk gabungan urusan {pola}.", {"halaman": org.get("halaman"),
                                                     "baris": "Organisasi"}, org["kode"],
                   diharapkan=" / ".join(c["uraian"] for c in cand), aktual=org.get("uraian"),
-                  rujukan="Lampiran G (Kepmendagri 900.1.15.5-3406/2024)")
+                  rujukan="Lampiran G (Kepmendagri 900.1.15.5-3406/2024)", master=cand[0])
 
     # VR-05 / VR-06 rekening
     ev.update({"VR-05": "dievaluasi", "VR-06": "dievaluasi"})
@@ -438,16 +463,16 @@ def validate(doc, mst, kamus, tgl_acuan):
                   r["kode"])
         if m is None:
             T.add("VR-05", "E", "Kode rekening tidak ditemukan pada master rekening anggaran.",
-                  loc, r["kode"])
+                  loc, r["kode"], master=None)
             continue
         if status_pada(m, tgl_acuan) != "aktif":
             T.add("VR-05", "E", f"Kode rekening berstatus {m['status']}.", loc, r["kode"],
-                  rujukan=mst.ref(m["versi_regulasi"], m["halaman_penonaktifan"]))
+                  rujukan=mst.ref(m["versi_regulasi"], m["halaman_penonaktifan"]), master=m)
         if norm(m["uraian"]) != norm(r["uraian"]):
             ratio = difflib.SequenceMatcher(None, norm(m["uraian"]), norm(r["uraian"])).ratio()
             T.add("VR-06", "W", f"Nomenklatur rekening berbeda dengan master (kemiripan {ratio:.0%}).",
                   loc, r["kode"], diharapkan=m["uraian"], aktual=r["uraian"],
-                  rujukan=mst.ref(m["sumber_dokumen"], m["sumber_halaman"]))
+                  rujukan=mst.ref(m["sumber_dokumen"], m["sumber_halaman"]), master=m)
     for it in doc["item"]:
         for fld in ("uraian", "spesifikasi"):
             teks = (it.get(fld) or "").lower()
@@ -468,7 +493,7 @@ def validate(doc, mst, kamus, tgl_acuan):
         aktif = [x for x in hits if x["status"] == "aktif"]
         if not aktif:
             T.add("VR-07", "E", "Sumber dana tidak ditemukan/aktif pada master sumber pendanaan.",
-                  {"halaman": pg, "baris": lbl}, aktual=nilai)
+                  {"halaman": pg, "baris": lbl}, aktual=nilai, master=hits[0] if hits else None)
     if len({norm(s[0]) for s in sds}) > 1:
         T.add("VR-07", "E", "Sumber dana header tidak konsisten dengan rincian.",
               {"halaman": sds[0][1], "baris": "Sumber Pendanaan"},
@@ -481,7 +506,7 @@ def validate(doc, mst, kamus, tgl_acuan):
         T.add("VR-08", "W", "Keluaran sub kegiatan berbeda dengan indikator master.",
               {"halaman": h["Keluaran Sub Kegiatan"]["halaman"], "baris": "Keluaran Sub Kegiatan"},
               sk_kode, diharapkan=row["indikator"], aktual=kel,
-              rujukan=mst.ref(row["sumber_dokumen"], row["sumber_halaman"]))
+              rujukan=mst.ref(row["sumber_dokumen"], row["sumber_halaman"]), master=row)
     if row is not None and st_acuan == "nonaktif" and kel:
         lain = [x for x in mst.cari_indikator(kel) if x["kode"] != sk_kode]
         if lain:
@@ -489,7 +514,8 @@ def validate(doc, mst, kamus, tgl_acuan):
                   f"{', '.join(x['kode'] for x in lain)}; indikasi kode seharusnya diganti.",
                   {"halaman": h["Keluaran Sub Kegiatan"]["halaman"], "baris": "Keluaran Sub Kegiatan"},
                   sk_kode, diharapkan=lain[0]["kode"], aktual=sk_kode,
-                  rujukan=mst.ref(lain[0]["sumber_dokumen"], lain[0]["sumber_halaman"]))
+                  rujukan=mst.ref(lain[0]["sumber_dokumen"], lain[0]["sumber_halaman"]),
+                  master=lain[0])
     levels = {r["level"] for r in doc["indikator"]}
     for lv in LEVEL_IND:
         if lv not in levels:
@@ -503,7 +529,7 @@ def validate(doc, mst, kamus, tgl_acuan):
             if norm(sat) != norm(row["satuan"]):
                 T.add("VR-10", "W", "Satuan target keluaran tidak sesuai satuan master.",
                       {"halaman": r["halaman"], "baris": "keluaran"}, sk_kode,
-                      diharapkan=row["satuan"], aktual=sat)
+                      diharapkan=row["satuan"], aktual=sat, master=row)
 
     # VR-11 aritmatika per item
     ev["VR-11"] = "dievaluasi"

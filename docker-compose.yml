@@ -1,0 +1,27 @@
+# Deployment on-prem (PRD D5). PostgreSQL berada di server terpisah (DATABASE_URL di .env).
+# Sebelum menjalankan pertama kali: migrasi skema & impor master (README §Deployment).
+services:
+  web:
+    build: ./web
+    env_file: .env
+    environment:
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+    ports:
+      - "3000:3000"
+    restart: unless-stopped
+
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    env_file: .env
+    environment:
+      UPLOAD_DIR: /data/uploads
+    volumes:
+      - uploads:/data/uploads
+    restart: unless-stopped
+
+volumes:
+  uploads:

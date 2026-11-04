@@ -1,0 +1,6 @@
+*
+!requirements.txt
+!tools/
+!worker/
+!data/manifest/
+!data/rules/

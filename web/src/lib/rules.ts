@@ -1,0 +1,47 @@
+/** Katalog rule verifikasi (PRD §7), dipakai halaman Cara Kerja dan detail temuan. */
+export type RuleDef = {
+  id: string;
+  kelompok: "Kodefikasi & nomenklatur" | "Kinerja & indikator" | "Konsistensi & aritmatika" | "Kewajaran substansi";
+  severity: "E" | "W" | "I" | "E/W";
+  judul: string;
+  cara: string;
+  sumber: string;
+  contoh?: string;
+};
+
+export const RULES: RuleDef[] = [
+  { id: "VR-01", kelompok: "Kodefikasi & nomenklatur", severity: "E", judul: "Kode sub kegiatan terdaftar", cara: "Kode sub kegiatan pada header dicari di master sub kegiatan kab/kota.", sumber: "Lampiran I.C" },
+  { id: "VR-02", kelompok: "Kodefikasi & nomenklatur", severity: "E/W", judul: "Kode sub kegiatan tidak dinonaktifkan", cara: "Status kode dievaluasi pada tanggal acuan. Nonaktif → Error beserta kode pengganti; status konflik di sumber regulasi → Warning.", sumber: "Lampiran II.C, Diktum KEEMPAT", contoh: "2.16.03.2.02.0025 nonaktif sejak 07-05-2026, pengganti 2.16.03.2.02.0042" },
+  { id: "VR-03", kelompok: "Kodefikasi & nomenklatur", severity: "E", judul: "Nomenklatur sub kegiatan sama dengan master", cara: "Uraian dibandingkan setelah normalisasi spasi, tanda baca, dan huruf besar/kecil.", sumber: "Lampiran I.C" },
+  { id: "VR-04", kelompok: "Kodefikasi & nomenklatur", severity: "E", judul: "Hierarki urusan → kegiatan konsisten", cara: "Kode urusan, bidang, program, kegiatan harus induk dari kode sub kegiatan dan aktif di master hierarki.", sumber: "Lampiran I.C" },
+  { id: "VR-05", kelompok: "Kodefikasi & nomenklatur", severity: "E", judul: "Rekening belanja terdaftar & aktif", cara: "Setiap kode rekening dicari di master rekening (format kanonis) dan harus akun 5 (belanja).", sumber: "Lampiran I.J" },
+  { id: "VR-06", kelompok: "Kodefikasi & nomenklatur", severity: "W", judul: "Nomenklatur rekening & salah ketik", cara: "Uraian rekening dibandingkan dengan master; uraian/spesifikasi item diperiksa dengan kamus salah ketik.", sumber: "Lampiran I.J, kamus", contoh: "\"WhatsApp Bussines\" → \"Business\"" },
+  { id: "VR-07", kelompok: "Kodefikasi & nomenklatur", severity: "E", judul: "Sumber dana terdaftar & konsisten", cara: "Sumber dana header dan rincian harus ada di master sumber pendanaan dan saling sama.", sumber: "Lampiran I.H" },
+  { id: "ORG", kelompok: "Kodefikasi & nomenklatur", severity: "I", judul: "Nama perangkat daerah", cara: "Nama organisasi dibandingkan dengan nomenklatur perangkat daerah untuk gabungan urusan yang sama.", sumber: "Lampiran I.G" },
+  { id: "VR-08", kelompok: "Kinerja & indikator", severity: "W", judul: "Indikator sesuai master", cara: "Indikator keluaran dibandingkan dengan master; indikator yang identik dengan sub kegiatan lain disarankan sebagai kode yang tepat.", sumber: "Lampiran I.C" },
+  { id: "VR-09", kelompok: "Kinerja & indikator", severity: "W", judul: "Indikator lengkap", cara: "Capaian, masukan, keluaran, dan hasil harus ada dengan tolak ukur dan target terisi.", sumber: "Format DPPA" },
+  { id: "VR-10", kelompok: "Kinerja & indikator", severity: "W", judul: "Satuan target sesuai master", cara: "Satuan target keluaran dibandingkan dengan satuan indikator master.", sumber: "Lampiran I.C" },
+  { id: "VR-11", kelompok: "Konsistensi & aritmatika", severity: "E", judul: "Jumlah = koefisien × harga × (1 + PPN)", cara: "Dihitung ulang untuk setiap item, kolom sebelum dan setelah.", sumber: "Format DPPA" },
+  { id: "VR-12", kelompok: "Konsistensi & aritmatika", severity: "E", judul: "Rekap berjenjang cocok", cara: "Item → rekening → total sub kegiatan → alokasi tahun di header → target indikator masukan.", sumber: "Format DPPA" },
+  { id: "VR-13", kelompok: "Konsistensi & aritmatika", severity: "E", judul: "Selisih = setelah − sebelum", cara: "Diperiksa per rekening dan per item.", sumber: "Format DPPA" },
+  { id: "VR-14", kelompok: "Konsistensi & aritmatika", severity: "E", judul: "Rencana realisasi = total anggaran", cara: "Jumlah 12 bulan dibandingkan dengan total anggaran dan baris Jumlah.", sumber: "Format DPPA" },
+  { id: "VR-15", kelompok: "Konsistensi & aritmatika", severity: "W", judul: "Tidak ada item duplikat", cara: "Rekening, uraian, dan nilai yang identik dihitung sebagai duplikat.", sumber: "—" },
+  { id: "VR-16", kelompok: "Kewajaran substansi", severity: "W", judul: "Spesifikasi item memadai", cara: "Spesifikasi wajib ada dan tidak sekadar mengulang uraian.", sumber: "Format DPPA" },
+  { id: "VR-17", kelompok: "Kewajaran substansi", severity: "W", judul: "PPN 0% pada jasa pihak ketiga", cara: "Item pada objek jasa pihak ketiga (5.1.02.02) dengan PPN 0% perlu dasar pembebasan.", sumber: "Ketentuan perpajakan" },
+  { id: "VR-18", kelompok: "Kewajaran substansi", severity: "W", judul: "Uraian item tidak lazim", cara: "Uraian/spesifikasi dicocokkan dengan kamus kata kunci (mis. langganan AI, layanan hiburan).", sumber: "Kamus internal", contoh: "\"Layanan AI ChatGPT Plus\" pada Belanja Jasa Konversi Aplikasi" },
+  { id: "VR-19", kelompok: "Kewajaran substansi", severity: "I", judul: "Realisasi menumpuk di satu bulan", cara: "Seluruh anggaran direncanakan di satu bulan padahal pelaksanaan berbulan-bulan.", sumber: "Praktik baik" },
+  { id: "VR-20", kelompok: "Kewajaran substansi", severity: "I", judul: "Alokasi tahun-1 = 0 padahal ada riwayat", cara: "Belum dievaluasi: membutuhkan data riwayat anggaran tahun sebelumnya.", sumber: "Format DPPA" },
+  { id: "VR-21", kelompok: "Kewajaran substansi", severity: "E", judul: "Disusun setelah penonaktifan berlaku", cara: "Tanggal dokumen pada/setelah tanggal penonaktifan tetapi masih memakai kode lama.", sumber: "Diktum KEEMPAT/KEENAM" },
+];
+
+export const RULE_BY_ID = Object.fromEntries(RULES.map((r) => [r.id, r]));
+
+export const BOBOT = { E: 20, W: 5, I: 1 } as const;
+
+/** Skor kepatuhan (PRD §7.6, D19): hanya temuan OPEN/ACCEPT yang dihitung. */
+export function hitungSkor(findings: { severity: "E" | "W" | "I"; status: string }[]): number {
+  const kurang = findings
+    .filter((f) => f.status === "OPEN" || f.status === "ACCEPT")
+    .reduce((s, f) => s + BOBOT[f.severity], 0);
+  return Math.max(0, 100 - kurang);
+}
