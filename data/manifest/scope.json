@@ -1,0 +1,315 @@
+{
+  "version": 1,
+  "catatan": "Rentang halaman merujuk halaman cetak pada PDF asli. Tidak ada split file.",
+  "documents": [
+    {
+      "id": "kepmendagri-050-5889-2021",
+      "short": "2021",
+      "nomor": "050-5889 Tahun 2021",
+      "judul": "Hasil Verifikasi, Validasi dan Inventarisasi Pemutakhiran Klasifikasi, Kodefikasi dan Nomenklatur (master dasar)",
+      "ditetapkan": "2021-12-27",
+      "file": "Kepmendagri 050_5889 Tahun 2021.pdf",
+      "row_gap": 4.5,
+      "sections": [
+        {
+          "id": "C",
+          "label": "Perencanaan pembangunan kab/kota",
+          "pages": [
+            341,
+            601
+          ],
+          "level": "kabkota",
+          "sifat": "snapshot"
+        },
+        {
+          "id": "G",
+          "label": "Organisasi kab/kota",
+          "pages": [
+            630,
+            642
+          ],
+          "level": "kabkota",
+          "sifat": "snapshot"
+        },
+        {
+          "id": "H",
+          "label": "Sumber pendanaan",
+          "pages": [
+            643,
+            660
+          ],
+          "level": "all",
+          "sifat": "snapshot"
+        },
+        {
+          "id": "J",
+          "label": "Rekening penyusunan anggaran & LRA",
+          "pages": [
+            4317,
+            5258
+          ],
+          "level": "all",
+          "sifat": "snapshot"
+        }
+      ]
+    },
+    {
+      "id": "kepmendagri-900.1.15.5-1317-2023",
+      "short": "2023",
+      "nomor": "900.1.15.5-1317 Tahun 2023",
+      "judul": "Perubahan Pertama atas Kepmendagri 050-5889/2021",
+      "ditetapkan": "2023-06-23",
+      "file": "Kepmendagri Nomor 900.1.15.5-1317 Tahun 2023 tentang Perubahan atas Kepmendagri Nomor 050-5889 tentang Hasil Verifikasi Validasi.pdf",
+      "row_gap": 6.5,
+      "sections": [
+        {
+          "id": "C",
+          "label": "Perencanaan pembangunan kab/kota",
+          "pages": [
+            1128,
+            2082
+          ],
+          "level": "kabkota",
+          "sifat": "snapshot"
+        },
+        {
+          "id": "H",
+          "label": "Sumber pendanaan",
+          "pages": [
+            2083,
+            2084
+          ],
+          "level": "all",
+          "sifat": "diff"
+        },
+        {
+          "id": "J",
+          "label": "Rekening penyusunan anggaran & LRA",
+          "pages": [
+            2561,
+            2745
+          ],
+          "level": "all",
+          "sifat": "diff"
+        },
+        {
+          "id": "PENONAKTIFAN_C",
+          "label": "Penonaktifan perencanaan kab/kota",
+          "pages": [
+            3194,
+            3266
+          ],
+          "level": "kabkota"
+        },
+        {
+          "id": "PENONAKTIFAN_H",
+          "label": "Penonaktifan sumber pendanaan",
+          "pages": [
+            3267,
+            3267
+          ],
+          "level": "all"
+        }
+      ]
+    },
+    {
+      "id": "kepmendagri-900.1.15.5-3406-2024",
+      "short": "2024",
+      "nomor": "900.1.15.5-3406 Tahun 2024",
+      "judul": "Perubahan Kedua atas Kepmendagri 050-5889/2021",
+      "ditetapkan": "2024-08-27",
+      "file": "KEPMENDAGRI-900-1-15-5-3406-2024.pdf",
+      "row_gap": 6.5,
+      "sections": [
+        {
+          "id": "C",
+          "label": "Perencanaan pembangunan kab/kota",
+          "pages": [
+            1126,
+            1897
+          ],
+          "level": "kabkota",
+          "sifat": "snapshot"
+        },
+        {
+          "id": "G",
+          "label": "Organisasi kab/kota",
+          "pages": [
+            1935,
+            1949
+          ],
+          "level": "kabkota",
+          "sifat": "snapshot"
+        },
+        {
+          "id": "H",
+          "label": "Sumber pendanaan",
+          "pages": [
+            1950,
+            1960
+          ],
+          "level": "all",
+          "sifat": "snapshot"
+        },
+        {
+          "id": "J",
+          "label": "Rekening penyusunan anggaran & LRA",
+          "pages": [
+            2297,
+            2416
+          ],
+          "level": "all",
+          "sifat": "diff"
+        },
+        {
+          "id": "PENONAKTIFAN_C",
+          "label": "Penonaktifan perencanaan kab/kota",
+          "pages": [
+            2634,
+            2658
+          ],
+          "level": "kabkota"
+        },
+        {
+          "id": "PENONAKTIFAN_H",
+          "label": "Penonaktifan sumber pendanaan",
+          "pages": [
+            2659,
+            2662
+          ],
+          "level": "all"
+        },
+        {
+          "id": "PENONAKTIFAN_K",
+          "label": "Penonaktifan rekening (I-K, dua daftar: S. Jen. Kemendagri lalu perubahan kebijakan)",
+          "pages": [
+            2663,
+            2747
+          ],
+          "level": "all",
+          "catatan": "Dua sub-daftar: 2663-2680 (Surat Sekretaris Jenderal) dan 2681-2747 (perubahan kebijakan/peraturan)."
+        }
+      ]
+    },
+    {
+      "id": "kepmendagri-900.1-2850-2025",
+      "short": "2025",
+      "nomor": "900.1-2850 Tahun 2025",
+      "judul": "Perubahan Ketiga atas Kepmendagri 050-5889/2021",
+      "ditetapkan": "2025-07-31",
+      "file": "Kepmendagri Nomor 900.1-2850 Tahun 2025 tentang Perubahan Ketiga atas Kepmendagri Nomor 050-5889 Tahun 2021.pdf",
+      "row_gap": 6.5,
+      "sections": [
+        {
+          "id": "C",
+          "label": "Perencanaan pembangunan kab/kota",
+          "pages": [
+            1109,
+            2093
+          ],
+          "level": "kabkota",
+          "sifat": "snapshot"
+        },
+        {
+          "id": "H",
+          "label": "Sumber pendanaan",
+          "pages": [
+            2094,
+            2097
+          ],
+          "level": "all",
+          "sifat": "diff"
+        },
+        {
+          "id": "J",
+          "label": "Rekening penyusunan anggaran & LRA",
+          "pages": [
+            2882,
+            3105
+          ],
+          "level": "all",
+          "sifat": "diff"
+        },
+        {
+          "id": "PENONAKTIFAN_C",
+          "label": "Penonaktifan perencanaan kab/kota",
+          "pages": [
+            3551,
+            3660
+          ],
+          "level": "kabkota"
+        },
+        {
+          "id": "PENONAKTIFAN_H",
+          "label": "Penonaktifan sumber pendanaan",
+          "pages": [
+            3661,
+            3661
+          ],
+          "level": "all"
+        },
+        {
+          "id": "PENONAKTIFAN_K",
+          "label": "Penonaktifan rekening",
+          "pages": [
+            3662,
+            3674
+          ],
+          "level": "all",
+          "catatan": "Header I-K; format 9 garis vertikal (ada kolom tahun)."
+        }
+      ]
+    },
+    {
+      "id": "kepmendagri-900.1-861-2026",
+      "short": "2026",
+      "nomor": "900.1-861 Tahun 2026",
+      "judul": "Perubahan Keempat atas Kepmendagri 050-5889/2021",
+      "ditetapkan": "2026-05-07",
+      "file": "Kepmendagri No 900.1-861 Tahun 2026 tentang Perubahan Keempat Kepmendagri 050-5889 Tahun 2021.pdf",
+      "row_gap": 6.5,
+      "sections": [
+        {
+          "id": "C",
+          "label": "Perencanaan pembangunan kab/kota",
+          "pages": [
+            1223,
+            2219
+          ],
+          "level": "kabkota",
+          "sifat": "snapshot"
+        },
+        {
+          "id": "H",
+          "label": "Sumber pendanaan",
+          "pages": [
+            2220,
+            2240
+          ],
+          "level": "all",
+          "sifat": "diff"
+        },
+        {
+          "id": "J",
+          "label": "Rekening penyusunan anggaran & LRA",
+          "pages": [
+            2312,
+            2357
+          ],
+          "level": "all",
+          "sifat": "diff"
+        },
+        {
+          "id": "PENONAKTIFAN_C",
+          "label": "Penonaktifan perencanaan kab/kota",
+          "pages": [
+            2562,
+            2684
+          ],
+          "level": "kabkota"
+        }
+      ]
+    }
+  ],
+  "catatan_sifat": "sifat=snapshot: dokumen memuat daftar lengkap bagian tsb; kode yang absen dari snapshot berikutnya dianggap nonaktif. sifat=diff: dokumen hanya memuat baris baru/berubah; kode tidak hilang karena tidak disebut ulang, nonaktif hanya dari lampiran PENONAKTIFAN eksplisit."
+}

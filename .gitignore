@@ -1,0 +1,18 @@
+# Dokumen sumber (PDF regulasi 10–44 MB, sampel DPPA) — disimpan di luar git
+*.pdf
+*.png
+
+# Hasil turunan: dapat dibangun ulang dari tools/ + PDF sumber
+extracted/*
+!extracted/ocr.swift
+data/raw/
+data/master/
+data/review/
+data/hasil/
+logs/
+
+# Python / OS
+__pycache__/
+*.pyc
+.venv/
+.DS_Store

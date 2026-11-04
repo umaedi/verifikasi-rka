@@ -1,0 +1,21 @@
+{
+  "versi": 1,
+  "catatan": "Kamus rule yang dapat diperluas admin (PRD FR-04, VR-06, VR-18).",
+  "salah_ketik": {
+    "bussines": "business",
+    "bussiness": "business",
+    "busines": "business",
+    "whatsap": "whatsapp",
+    "aplikasih": "aplikasi",
+    "pemeliharan": "pemeliharaan",
+    "perjalan dinas": "perjalanan dinas",
+    "konsumsy": "konsumsi"
+  },
+  "uraian_tidak_lazim": {
+    "kata_kunci": ["chatgpt", "openai", "langganan ai", "layanan ai", "gemini advanced",
+                   "claude pro", "copilot pro", "midjourney", "netflix", "spotify",
+                   "youtube premium", "disney+", "canva pro"],
+    "keterangan": "Langganan layanan konsumen/AI generik; uji kesesuaian dengan objek belanja."
+  },
+  "objek_jasa_pihak_ketiga": ["5.1.02.02"]
+}
