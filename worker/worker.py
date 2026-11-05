@@ -30,6 +30,8 @@ import verify_dppa as v  # noqa: E402
 from envfile import load_env, require  # noqa: E402
 
 POLL_DETIK = 2
+# jeda sambung ulang saat database tidak terjangkau (dobel tiap gagal)
+JEDA_AWAL, JEDA_MAKS = 5, 60
 # dokumen yang terkunci lebih lama dari ini dianggap ditinggal worker yang mati
 BATAS_MACET = "15 minutes"
 
@@ -171,15 +173,45 @@ def run(once):
     with open(v.KAMUS, encoding="utf-8") as f:
         kamus = json.load(f)
 
-    conn = psycopg.connect(dsn, row_factory=dict_row, autocommit=True)
-    mst = v.Master(dsn)
     print(f"[worker] siap; engine {engine_version()}, upload {upload_dir}", flush=True)
+    jeda = JEDA_AWAL
+    while True:
+        conn = None
+        try:
+            conn = psycopg.connect(dsn, row_factory=dict_row, autocommit=True)
+            mst = v.Master(dsn)
+        except psycopg.OperationalError as e:
+            if conn is not None:
+                conn.close()
+            print(f"[worker] gagal terhubung ke database ({e}); coba lagi dalam {jeda} dtk", flush=True)
+            time.sleep(jeda)
+            jeda = min(jeda * 2, JEDA_MAKS)
+            continue
+        jeda = JEDA_AWAL
+        try:
+            if loop(conn, mst, upload_dir, kamus, once):
+                return
+        except psycopg.OperationalError as e:
+            # koneksi putus (mis. VPN): sambung ulang; dokumen yang sedang diproses
+            # ditandai FAILED oleh recover_stale setelah BATAS_MACET
+            print(f"[worker] koneksi database terputus ({e}); menyambung ulang dalam {jeda} dtk", flush=True)
+            time.sleep(jeda)
+        finally:
+            for c in (conn, mst):
+                try:
+                    c.close()
+                except Exception:  # koneksi yang sudah putus tidak perlu ditutup rapi
+                    pass
+
+
+def loop(conn, mst, upload_dir, kamus, once):
+    """Proses antrean sampai koneksi putus; True bila --once dan antrean habis."""
     while True:
         recover_stale(conn)
         doc = claim(conn)
         if doc is None:
             if once:
-                break
+                return True
             time.sleep(POLL_DETIK)
             continue
         print(f"[worker] memproses {doc['id']} ({doc['file_name']})", flush=True)
@@ -187,6 +219,8 @@ def run(once):
         try:
             process(conn, doc, upload_dir, mst, kamus)
             print(f"[worker] selesai {doc['id']} dalam {time.time() - t0:.1f} dtk", flush=True)
+        except psycopg.OperationalError:
+            raise  # status dokumen tidak bisa ditulis; ditangani run() dengan sambung ulang
         except Exception as e:  # dicatat ke dokumen; worker lanjut ke antrean berikutnya
             # EkstraksiError berisi pesan untuk pengguna; error lain dicatat lengkap di log
             pesan = str(e) if isinstance(e, v.EkstraksiError) else f"{type(e).__name__}: {e}"
@@ -198,9 +232,6 @@ def run(once):
                 job.step(running, "failed", pesan)
             job.set(status="FAILED", locked_at=None, error_message=pesan,
                     processed_at=datetime.now(timezone.utc))
-    conn.close()
-    mst.close()
-
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
