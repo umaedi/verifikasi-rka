@@ -41,10 +41,14 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }) {
             <Link
               key={m.href}
               href={m.href}
-              className={`mb-0.5 flex items-center gap-3 rounded-md px-4 py-2.5 transition ${
+              className={`relative mb-0.5 flex items-center gap-3 rounded-md px-4 py-2.5 transition ${
                 aktif(m.href) ? "bg-primary-soft font-semibold text-primary" : "text-body hover:bg-page"
               }`}
             >
+              {/* garis penanda menu aktif di sisi kanan, seperti sidebar SIAPTUBA */}
+              {aktif(m.href) && (
+                <span className="absolute top-1/2 -right-3 h-10 w-1 -translate-y-1/2 rounded-l-md bg-primary" />
+              )}
               <m.icon size={19} />
               {m.label}
             </Link>

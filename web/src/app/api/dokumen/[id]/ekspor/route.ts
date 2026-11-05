@@ -6,7 +6,7 @@ import { prisma } from "@/lib/db";
 import { SEVERITY_LABEL, STATUS_TEMUAN, tanggal } from "@/lib/format";
 import { RULE_BY_ID } from "@/lib/rules";
 
-const HEADER_FILL = { type: "pattern", pattern: "solid", fgColor: { argb: "FF696CFF" } } as const;
+const HEADER_FILL = { type: "pattern", pattern: "solid", fgColor: { argb: "FF16A085" } } as const;
 
 export async function GET(_req: Request, ctx: RouteContext<"/api/dokumen/[id]/ekspor">) {
   const auth = await apiUser();
