@@ -4,6 +4,7 @@ import { Badge, Card, PageHeader, SeverityBadge } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { STATUS_TEMUAN, tanggal, waktu } from "@/lib/format";
+import { ISTILAH } from "@/lib/istilah";
 import { BATAS, BOBOT, RULES } from "@/lib/rules";
 
 export const metadata = { title: "Cara kerja" };
@@ -55,6 +56,16 @@ export default async function CaraKerjaPage() {
         action={<Link href="/unggah" className="btn btn-primary">Coba verifikasi <ArrowRight size={16} /></Link>}
       />
 
+      <nav className="mb-6 flex flex-wrap gap-2 text-sm">
+        {[
+          ["#alur", "1. Alur"], ["#master", "2. Basis pengetahuan"], ["#aturan", "3. Aturan (VR)"],
+          ["#hasil", "4. Membaca hasil"], ["#tinjauan", "5. Meninjau temuan"], ["#istilah", "6. Istilah"],
+        ].map(([href, label]) => (
+          <a key={href} href={href} className="btn btn-outline btn-sm">{label}</a>
+        ))}
+      </nav>
+
+      <div id="alur" className="scroll-mt-6" />
       <Card title="1. Alur verifikasi" className="mb-6">
         <ol className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-7">
           {ALUR.map((a, i) => (
@@ -74,6 +85,7 @@ export default async function CaraKerjaPage() {
         </p>
       </Card>
 
+      <div id="master" className="scroll-mt-6" />
       <Card title="2. Basis pengetahuan: master regulasi" className="mb-6">
         <div className="grid gap-6 xl:grid-cols-2">
           <div>
@@ -123,7 +135,15 @@ export default async function CaraKerjaPage() {
         </div>
       </Card>
 
+      <div id="aturan" className="scroll-mt-6" />
       <Card title="3. Aturan yang diperiksa" className="mb-6" bodyClass="overflow-x-auto">
+        <div className="mx-5 mt-5 rounded-md bg-primary-soft px-4 py-3 text-sm">
+          <b className="text-heading">Apa itu VR?</b> VR adalah singkatan dari <i>Verification Rule</i>, yaitu aturan
+          verifikasi. Setiap aturan diberi nomor urut VR-01 sampai VR-21 dan memeriksa satu hal tertentu pada dokumen.
+          Contohnya, VR-02 memeriksa apakah kode sub kegiatan sudah dinonaktifkan, dan VR-11 menghitung ulang jumlah
+          setiap item belanja. Aturan yang tidak terpenuhi menghasilkan <b className="text-heading">temuan</b>.
+          Istilah lain dijelaskan di <a href="#istilah" className="font-semibold text-primary hover:underline">bagian 6</a>.
+        </div>
         <table className="tbl">
           <thead><tr><th>Rule</th><th>Severity</th><th>Yang diperiksa</th><th>Cara memeriksa</th><th>Sumber</th></tr></thead>
           <tbody>
@@ -153,7 +173,7 @@ export default async function CaraKerjaPage() {
       </Card>
 
       <div className="grid gap-6 xl:grid-cols-2">
-        <Card title="4. Membaca hasil">
+        <Card title={<span id="hasil" className="scroll-mt-6">4. Membaca hasil</span>}>
           <ul className="space-y-3">
             <li className="flex items-start gap-3"><SeverityBadge s="E" /><span><b className="text-heading">Error</b> — melanggar kodefikasi atau aritmatika; wajib diperbaiki. Mengurangi skor {BOBOT.E} poin.</span></li>
             <li className="flex items-start gap-3"><SeverityBadge s="W" /><span><b className="text-heading">Warning</b> — perlu justifikasi dari SKPD. Mengurangi skor {BOBOT.W} poin, maksimal {BATAS.W} poin per rule.</span></li>
@@ -164,7 +184,7 @@ export default async function CaraKerjaPage() {
           </p>
           <p className="mt-2 text-xs text-muted">Rumus selama uji coba (PRD D19, D24); potongan Warning dan Info dibatasi per rule agar rule per item tidak menenggelamkan skor.</p>
         </Card>
-        <Card title="5. Meninjau temuan">
+        <Card title={<span id="tinjauan" className="scroll-mt-6">5. Meninjau temuan</span>}>
           <ul className="space-y-2">
             {(Object.keys(STATUS_TEMUAN) as (keyof typeof STATUS_TEMUAN)[]).map((k) => (
               <li key={k} className="flex gap-3">
@@ -184,6 +204,25 @@ export default async function CaraKerjaPage() {
           <p className="mt-3 text-xs text-muted">Setiap temuan menautkan langsung ke halaman PDF yang bersangkutan dan rujukan halaman Kepmendagri.</p>
         </Card>
       </div>
+
+      <div id="istilah" className="scroll-mt-6" />
+      <Card title="6. Istilah" className="mt-6">
+        <div className="grid gap-x-8 gap-y-6 xl:grid-cols-2">
+          {ISTILAH.map((g) => (
+            <section key={g.kelompok}>
+              <h3 className="mb-2 text-xs font-semibold tracking-wide text-heading uppercase">{g.kelompok}</h3>
+              <dl className="divide-y divide-line rounded-md border border-line">
+                {g.daftar.map((x) => (
+                  <div key={x.istilah} className="grid gap-1 px-4 py-2.5 sm:grid-cols-[180px_1fr] sm:gap-4">
+                    <dt className="font-semibold text-heading">{x.istilah}</dt>
+                    <dd>{x.arti}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
+      </Card>
     </>
   );
 }
