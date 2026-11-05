@@ -4,6 +4,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone", // image Docker ringan (docker-compose.yml)
+  // indikator mode dev dipindah ke kanan bawah agar tidak menutupi panel pengguna di sidebar
+  devIndicators: { position: "bottom-right" },
   // Aplikasi internal di balik login: semua halaman membaca sesi per request,
   // sehingga dipakai model rendering dinamis biasa (tanpa Cache Components).
   cacheComponents: false,

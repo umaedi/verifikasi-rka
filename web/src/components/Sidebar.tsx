@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpenCheck, Database, FileUp, LayoutDashboard, Users } from "lucide-react";
+import { BookOpenCheck, Database, FileUp, LayoutDashboard, LogOut, Users } from "lucide-react";
 
 const MENU = [
   { header: "Verifikasi" },
@@ -14,7 +14,11 @@ const MENU = [
   { href: "/master", label: "Master Data", icon: Database },
 ] as const;
 
-export function Sidebar({ isAdmin }: { isAdmin: boolean }) {
+export function Sidebar({ isAdmin, pengguna }: {
+  isAdmin: boolean;
+  pengguna: { nama: string; peran: string; opd: string | null };
+}) {
+  const inisial = pengguna.nama.split(" ").map((s) => s[0]).slice(0, 2).join("").toUpperCase();
   const path = usePathname();
   const items = isAdmin
     ? [...MENU, { header: "Admin" } as const, { href: "/admin/pengguna", label: "Pengguna", icon: Users } as const]
@@ -55,8 +59,28 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }) {
           ),
         )}
       </nav>
-      <div className="border-t border-line px-6 py-3 text-xs text-muted">
-        Bagian dari portal <span className="font-semibold text-heading">SIAPTUBA</span>
+      <div className="border-t border-line px-4 py-3">
+        <p className="mb-3 px-2 text-[0.7rem] leading-snug text-muted">
+          Master Kepmendagri 050-5889/2021 + Perubahan I–IV ·{" "}
+          <span className="font-medium text-warning-ink">menunggu validasi BPKAD</span>
+        </p>
+        <div className="flex items-center gap-2.5 rounded-md bg-page px-2 py-2">
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary">
+            {inisial}
+          </span>
+          <div className="min-w-0 flex-1 leading-tight">
+            <p className="truncate font-semibold text-heading" title={pengguna.nama}>{pengguna.nama}</p>
+            <p className="truncate text-xs text-muted" title={pengguna.opd ?? undefined}>
+              {pengguna.peran}
+              {pengguna.opd ? ` · ${pengguna.opd}` : ""}
+            </p>
+          </div>
+          <form action="/auth/logout" method="post">
+            <button className="btn btn-outline btn-sm !px-2" title="Keluar" aria-label="Keluar">
+              <LogOut size={16} />
+            </button>
+          </form>
+        </div>
       </div>
     </aside>
   );
