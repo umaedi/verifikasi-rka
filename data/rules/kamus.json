@@ -1,5 +1,5 @@
 {
-  "versi": 2,
+  "versi": 3,
   "catatan": "Kamus rule yang dapat diperluas admin (PRD FR-04, VR-06, VR-18).",
   "salah_ketik": {
     "bussines": "business",
@@ -46,6 +46,17 @@
       "belanja pembayaran pajak",
       "belanja tagihan",
       "belanja kawat/faksimili/internet"
+    ]
+  },
+  "spesifikasi": {
+    "keterangan": "VR-16: rekening yang item-nya memang tanpa spesifikasi dikecualikan; pada barang, spesifikasi yang mengulang uraian cukup Info karena nama barang biasanya sudah spesifik.",
+    "dikecualikan": [
+      "5.1.01",
+      "5.1.05",
+      "5.1.06"
+    ],
+    "info_bila_mengulang": [
+      "5.1.02.01"
     ]
   }
 }

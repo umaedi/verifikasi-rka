@@ -415,6 +415,7 @@ def validate(doc, mst, kamus, tgl_acuan):
     rek_nama = {r["kode"]: r["uraian"] for r in doc["rekening"]}
     jasa = tuple(kamus.get("objek_jasa_pihak_ketiga", []))
     bukan_ppn = kamus["ppn_bukan_objek"]
+    spek = kamus["spesifikasi"]
 
     def objek_ppn(kode):
         """Jasa pihak ketiga yang merupakan objek PPN (nama rekening diambil dari master)."""
@@ -426,10 +427,13 @@ def validate(doc, mst, kamus, tgl_acuan):
     for it in doc["item"]:
         loc = {"halaman": it["halaman"], "baris": it["uraian"]}
         sp = it.get("spesifikasi")
-        if not sp:
+        if it["rekening"].startswith(tuple(spek["dikecualikan"])):
+            pass  # belanja pegawai, hibah, bansos: item memang tanpa spesifikasi
+        elif not sp:
             T.add("VR-16", "W", "Spesifikasi item tidak diisi.", loc, it["rekening"])
         elif norm(sp) == norm(it["uraian"]):
-            T.add("VR-16", "W", "Spesifikasi hanya mengulang uraian; tidak cukup untuk menilai "
+            sev = "I" if it["rekening"].startswith(tuple(spek["info_bila_mengulang"])) else "W"
+            T.add("VR-16", sev, "Spesifikasi hanya mengulang uraian; tidak cukup untuk menilai "
                   "kewajaran harga.", loc, it["rekening"], aktual=sp)
         ppn = (it.get("setelah") or {}).get("ppn_persen")
         if ppn == 0 and objek_ppn(it["rekening"]):

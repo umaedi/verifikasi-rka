@@ -90,6 +90,20 @@ def main():
     T, _ = v.validate(d, mst, kamus, ACUAN)
     cek("VR-17 tidak untuk honorarium", not any(t["rule_id"] == "VR-17" for t in T))
 
+    # VR-16: belanja pegawai tanpa spesifikasi dikecualikan; barang yang mengulang uraian cukup Info
+    def vr16(rekening, spesifikasi):
+        d = copy.deepcopy(doc)
+        for it in d["item"]:
+            it["rekening"], it["spesifikasi"] = rekening, spesifikasi
+        return [x["severity"] for x in v.validate(d, mst, kamus, ACUAN)[0] if x["rule_id"] == "VR-16"]
+    cek("VR-16 tidak untuk belanja pegawai", vr16("5.1.01.01.001.00001", None) == [])
+    d = copy.deepcopy(doc)
+    for it in d["item"]:
+        it["rekening"], it["spesifikasi"] = "5.1.02.01.001.00024", it["uraian"]
+    sev = [x["severity"] for x in v.validate(d, mst, kamus, ACUAN)[0] if x["rule_id"] == "VR-16"]
+    cek("VR-16 barang mengulang = Info", sev == ["I", "I"], sev)
+    cek("VR-16 jasa tanpa spesifikasi = Warning", vr16("5.1.02.02.001.00046", None) == ["W", "W"])
+
     # skor: potongan dibatasi per rule (W maks 15, I maks 3), Error tanpa batas
     def t(rule, sev, status="OPEN"):
         return {"rule_id": rule, "severity": sev, "status": status}
