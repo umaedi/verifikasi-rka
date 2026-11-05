@@ -1,13 +1,13 @@
-# PRD — Aplikasi Verifikasi RKA/DPPA
+# PRD — Aplikasi PRA-RKA & Verifikasi RKA/DPA
 
 | Field               | Nilai                                                                                                                                      |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Nama produk (kerja) | **Verifikasi RKA**                                                                                                                         |
-| Versi dokumen       | 0.3 (draft, direvisi setelah Fase A)                                                                                                       |
-| Tanggal             | 4 November 2026                                                                                                                            |
+| Versi dokumen       | 0.4 (draft, alur PRA-RKA SKPD → BAPPERIDA → BPKAD)                                                                                         |
+| Tanggal             | 5 November 2026                                                                                                                            |
 | Status              | **Draft — menunggu review**                                                                                                                |
 | Pemilik produk      | _(isi nama)_                                                                                                                               |
-| Dokumen acuan       | `docs/ringkasan-sumber-dokumen.md`, `data/manifest/scope.json`, Kepmendagri 050-5889/2021 + Perubahan I–IV, contoh DPPA Kab. Tulang Bawang |
+| Dokumen acuan       | `docs/rencana-pra-rka.md`, `docs/ringkasan-sumber-dokumen.md`, `data/manifest/scope.json`, Kepmendagri 050-5889/2021 + Perubahan I–IV, contoh DPA/RKA Kab. Tulang Bawang |
 
 > Dokumen ini adalah draft. Bagian **§14 Keputusan** memuat keputusan yang sudah ditetapkan dan pertanyaan yang masih perlu Anda konfirmasi.
 
@@ -18,10 +18,10 @@
 | 0.1   | 2026-11-03 | Draft awal                                                                                                                                                                                                                                                                                                                                   |
 | 0.2   | 2026-11-04 | Disesuaikan dengan hasil Sprint 0: status master `konflik` (FR-03, D14), format kode rekening kanonis (D15), `master_hierarki` dan kolom master lengkap (§8), sifat sumber per dokumen×bagian (FR-07b), pemakaian master `provisional` (FR-07c), rule ORG + skor (§7), Lampiran A untuk semua versi, perbaikan inkonsistensi status/severity |
 | 0.2.1 | 2026-11-04 | Keputusan D16 (VR-02 tetap Error), D17 (master `provisional` dipakai selama uji coba), D18 (kode pengganti heuristik), D19 (rumus skor)                                                                                                                                                                                                      |
-| 0.3.2 | 2026-11-05 | Kalibrasi VR-17 dan batas potongan skor per rule (D24) |
-| 0.3.1 | 2026-11-05 | Ekstraksi berbasis sel tabel + profil DPA/RKA (D22), rencana ekstraksi hybrid dengan AI di nawasena (D23), pencocokan kode lintas urusan `X.XX` |
 | 0.3   | 2026-11-04 | Fase A: aplikasi terpisah yang ditautkan dari SIAPTUBA sebagai modul eksternal + SSO (D20), antrean tabel `documents` (D21); §9 layar aktual, §11 arsitektur aktual, §12 status                                                                                                                                                              |
-
+| 0.3.1 | 2026-11-05 | Ekstraksi berbasis sel tabel + profil DPA/RKA (D22), rencana ekstraksi hybrid dengan AI di nawasena (D23), pencocokan kode lintas urusan `X.XX` |
+| 0.3.2 | 2026-11-05 | Kalibrasi VR-17 dan batas potongan skor per rule (D24) |
+| 0.4   | 2026-11-05 | **Alur baru dari BPKAD**: aplikasi menjadi tempat menyusun & menyetujui **PRA-RKA** (SKPD → BAPPERIDA → BPKAD) sebelum input SIPD (D25–D34). Modul A PRA-RKA (FR-10..FR-18) + Modul B verifikasi cetakan SIPD; peran baru; data SKPD & pegawai dari SIAPTUBA; rule KLP; data model, layar, arsitektur, dan rencana rilis diperbarui |
 ---
 
 ## 1. Latar Belakang
@@ -38,16 +38,27 @@ Masalah yang ditemukan pada dokumen contoh (DPPA Kab. Tulang Bawang, TA 2026):
 
 Dibutuhkan alat yang dapat **memeriksa dokumen anggaran secara otomatis, konsisten, dan dapat diaudit**, dengan rujukan langsung ke pasal/lampiran regulasi.
 
+**Perubahan arah (diskusi dengan BPKAD, 5 November 2026).** Memeriksa RKA setelah dicetak dari SIPD berarti kesalahan baru ketahuan setelah terlanjur diinput. Alur penganggaran yang disepakati:
+
+```
+SKPD menyusun PRA-RKA ─► BAPPERIDA memeriksa ─setuju─► BPKAD memeriksa ─setuju─► SKPD input ke SIPD
+         ▲                       │ revisi                      │ revisi
+         └───────────────────────┴─────────────────────────────┘
+```
+
+Isian yang diatur Kepmendagri (klasifikasi sub kegiatan, sumber pendanaan, kode rekening, indikator keluaran beserta satuannya) **dipilih dari master**, bukan diketik, sehingga SKPD tidak bisa mengarang kode dan nomenklatur. Fitur verifikasi cetakan SIPD yang sudah dibangun tetap dipakai untuk DPA berjalan dan untuk memastikan yang diinput ke SIPD sama dengan PRA-RKA yang disetujui.
+
 ---
 
 ## 2. Tujuan & Metrik Keberhasilan
 
 ### 2.1 Tujuan
 
-1. Memverifikasi kepatuhan kodefikasi & nomenklatur RKA/DPPA terhadap master regulasi yang berlaku pada tanggal dokumen.
-2. Memverifikasi konsistensi internal dokumen (hierarki, indikator, aritmatika, rekap).
-3. Menghasilkan laporan temuan yang jelas, berprioritas, dan dapat ditelusuri ke baris dokumen + rujukan regulasi.
-4. Mengurangi waktu verifikasi manual dari jam ke menit.
+1. **Mencegah kesalahan sejak penyusunan**: SKPD menyusun PRA-RKA dengan isian Kepmendagri yang dipilih dari master dan diperiksa otomatis sebelum diajukan.
+2. **Persetujuan berjenjang yang tercatat**: BAPPERIDA (perencanaan) lalu BPKAD (penganggaran) menyetujui atau mengembalikan dengan catatan per bagian/baris, dengan riwayat dan versi.
+3. Memverifikasi kepatuhan kodefikasi & nomenklatur RKA/DPA cetakan SIPD terhadap master regulasi, serta konsistensi internalnya (hierarki, indikator, aritmatika, rekap).
+4. Memastikan RKA yang diinput ke SIPD **sama** dengan PRA-RKA yang disetujui.
+5. Menghasilkan temuan yang dapat ditelusuri ke baris dokumen + rujukan regulasi, dan mengurangi waktu pemeriksaan manual dari jam ke menit.
 
 ### 2.2 Metrik
 
@@ -59,27 +70,38 @@ Dibutuhkan alat yang dapat **memeriksa dokumen anggaran secara otomatis, konsist
 | Recall rule kode tidak aktif                   | 100% (tidak boleh lolos; kode `konflik` dihitung tertangkap bila menghasilkan temuan) |
 | Temuan memiliki rujukan baris + regulasi       | 100%                                                                                  |
 | False positive pada dokumen patuh              | ≤ 2%                                                                                  |
+| Isian Kepmendagri pada PRA-RKA yang dipilih dari master | 100% (sub kegiatan, sumber pendanaan, kode rekening, indikator & satuan keluaran) |
+| PRA-RKA diajukan dengan pra-cek berisi Error   | 0 (tombol Ajukan terkunci)                                                            |
+| PRA-RKA disetujui yang cocok dengan cetakan SIPD | 100% (pencocokan otomatis, P4)                                                      |
 
 ---
 
 ## 3. Pengguna & Peran
 
-| Persona                             | Kebutuhan utama                                                  |
-| ----------------------------------- | ---------------------------------------------------------------- |
-| **Verifikator** (inspektorat/BPKAD) | Unggah dokumen, lihat temuan, beri catatan, ekspor laporan       |
-| **Operator SKPD**                   | Unggah dokumen sendiri, lihat temuan, perbaiki lalu unggah ulang |
-| **Admin**                           | Kelola master regulasi, aturan, pengguna, dan log                |
-| **Pimpinan** (opsional)             | Dashboard ringkas & rekap kepatuhan                              |
+| Peran (kode)                                   | Kebutuhan utama                                                                                             |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **Operator SKPD** (`operator_skpd`)            | Menyusun, menjalankan pra-cek, mengajukan, dan merevisi PRA-RKA **SKPD sendiri**                            |
+| **Verifikator BAPPERIDA** (`verifikator_bapperida`) | Memeriksa sisi perencanaan: program, sub kegiatan, indikator, pagu; setujui atau kembalikan dengan catatan |
+| **Verifikator BPKAD** (`verifikator_bpkad`)    | Memeriksa sisi penganggaran: rekening, item, harga, PPN, total; setujui atau kembalikan; verifikasi cetakan SIPD |
+| **Admin** (`admin`)                            | Master regulasi, pengguna & peran (termasuk SKPD operator), data SIAPTUBA, aturan & kamus                   |
+| **Pimpinan** (Fase 2)                          | Dashboard ringkas & rekap kepatuhan                                                                         |
 
-Peran MVP: `admin`, `verifikator`. `operator` dan `pimpinan` masuk Fase 2.
-
-Login memakai SSO SIAPTUBA (D20). SIAPTUBA tidak mengirim peran, jadi peran dikelola di aplikasi ini: ID di `ADMIN_SIAPTUBA_IDS` otomatis admin; pengguna lain berstatus "belum ada akses" sampai admin memberinya peran verifikator.
-
+Login memakai SSO SIAPTUBA (D20). SIAPTUBA tidak mengirim peran, jadi peran dikelola di aplikasi ini: ID di `ADMIN_SIAPTUBA_IDS` otomatis admin; pengguna lain berstatus "belum ada akses" sampai admin memberinya peran. SKPD operator dipetakan otomatis dari `opd_id` SSO (= `opds.id` = `bpkad_skpds.opd_id_source`) dan dapat diubah admin. Peran `verifikator` lama menjadi `verifikator_bpkad` (D25).
 ---
 
 ## 4. Ruang Lingkup
 
 ### 4.1 Termasuk (MVP)
+
+**Modul A — PRA-RKA (alur utama)**
+
+- Penyusunan PRA-RKA **TA 2027, RKA murni**, satu PRA-RKA per sub kegiatan (D26, D27).
+- Isian Kepmendagri dari dropdown master; isian di luar Kepmendagri diinput manual sampai datanya tersedia (D28).
+- Pra-cek otomatis (rule VR + KLP), alur persetujuan BAPPERIDA → BPKAD dengan catatan per bagian/baris, versi, dan riwayat.
+- Data SKPD dan pegawai disalin dari SIAPTUBA (`bpkad_skpds`, `profiles`) (D32).
+- Berikutnya: cetak/ekspor PRA-RKA untuk input SIPD dan pencocokan cetakan SIPD (P4); pagu indikatif & indikator Renja (P3); standar harga SSH (P6).
+
+**Modul B — Verifikasi cetakan SIPD**
 
 - **Tahap 0 — Master data kabupaten/kota** (prasyarat, dikerjakan lebih dulu):
   - Sumber: Kepmendagri 050-5889/2021 (master dasar) + Perubahan I (900.1.15.5-1317/2023), II (900.1.15.5-3406/2024), III (900.1-2850/2025), IV (900.1-861/2026).
@@ -99,15 +121,42 @@ Login memakai SSO SIAPTUBA (D20). SIAPTUBA tidak mengirim peran, jadi peran dike
 ### 4.2 Tidak termasuk (MVP)
 
 - Koreksi otomatis dokumen / generate ulang DPPA.
+- RKA perubahan (kolom sebelum/sesudah) di Modul A; menyusul setelah RKA murni (D26).
+- Input otomatis ke SIPD: PRA-RKA yang disetujui tetap diinput SKPD secara manual ke SIPD, lalu dicocokkan (P4).
 - Integrasi langsung API SIPD (masuk Fase 2).
 - OCR untuk dokumen hasil scan (Fase 2; MVP hanya memberi peringatan bila PDF tidak punya text layer).
 - Multi-tenant / multi-pemda dalam satu instance (Fase 2).
-- Tanda tangan elektronik & alur persetujuan berjenjang.
+- Tanda tangan elektronik (persetujuan berjenjang di Modul A memakai akun SSO + riwayat, bukan TTE).
 - Verifikasi dokumen perencanaan (Renstra/Renja/RKPD) — fokus dokumen penganggaran.
 
 ---
 
 ## 5. Alur Pengguna Utama
+
+### 5.1 Modul A — PRA-RKA
+
+```
+Operator SKPD: Susun PRA-RKA ──► pilih sub kegiatan (Kepmendagri, sesuai bidang urusan SKPD)
+      │                           hierarki & indikator keluaran terisi otomatis
+      ▼
+Isi identitas, indikator, rincian belanja ──► Simpan ──► Pra-cek (worker, rule VR + KLP)
+      │                                                        │ ada Error → perbaiki
+      ▼                                                        ▼
+Ajukan (hanya bila pra-cek bersih dari Error, versi +1, snapshot)
+      │
+      ▼
+Verifikator BAPPERIDA ──kembalikan + catatan──► REVISI ──► SKPD perbaiki & ajukan ulang
+      │ setujui                                   (kembali ke tahap yang mengembalikan)
+      ▼
+Verifikator BPKAD ──kembalikan + catatan──► REVISI
+      │ setujui
+      ▼
+DISETUJUI ──► SKPD input ke SIPD ──► (P4) unggah cetakan SIPD → dicocokkan dengan PRA-RKA
+```
+
+Status PRA-RKA: `DRAFT → DIAJUKAN_BAPPERIDA → DIAJUKAN_BPKAD → DISETUJUI`, dengan `REVISI` saat dikembalikan. Status pra-cek terpisah: `BELUM → ANTRE → PROSES → SELESAI | GAGAL`; setiap simpan mengembalikan pra-cek ke `BELUM`.
+
+### 5.2 Modul B — Verifikasi cetakan SIPD
 
 ```
 Unggah PDF ──► Pra-cek (text layer, jenis dokumen, halaman)
@@ -134,11 +183,13 @@ Status dokumen: `DRAFT → EXTRACTING → EXTRACTED → VALIDATED → REVIEWED �
 
 ## 6. Kebutuhan Fungsional
 
+FR-01..FR-09 = Modul B (verifikasi cetakan SIPD). FR-10..FR-18 = Modul A (PRA-RKA).
+
 ### FR-01 Unggah dokumen
 
 - Menerima PDF ≤ 25 MB; deteksi otomatis apakah ada text layer.
 - Hitung SHA-256, simpan file asli (immutable), tolak duplikat dengan peringatan.
-- Metadata wajib: tahun anggaran, jenis dokumen (DPPA/RKA/DPA), SKPD (boleh auto-deteksi dari header).
+- Metadata wajib: tahun anggaran dan jenis dokumen `DPA` (DPA/Perubahan DPA/DPPA) atau `RKA`; jenis menentukan profil ekstraksi dan divalidasi terhadap isi berkas (D22).
 
 **AC**: file tanpa text layer → status `EXTRACTED_NEEDS_REVIEW` + pesan "dokumen scan, akurasi ekstraksi tidak dijamin".
 
@@ -232,6 +283,60 @@ Status dokumen: `DRAFT → EXTRACTING → EXTRACTED → VALIDATED → REVIEWED �
 
 - Rekap kepatuhan per SKPD, tren temuan, kode bermasalah terbanyak.
 
+### FR-10 Data SKPD & pegawai dari SIAPTUBA ✅
+
+- `tools/sinkron_siaptuba.py` membaca (tanpa menulis) tabel SIAPTUBA `bpkad_skpds` → `skpd` dan `profiles` → `pegawai` (bukan `users`).
+- Selama pengembangan, opsi `--dummy` mengisi kode SKPD yang kosong dengan kode format SIPD (segmen urusan dari Lampiran G) dan pegawai dummy berformat asli (NIP 18 digit, nama bergelar, pangkat/golongan); ditandai `kode_dummy`/`dummy`. Tanpa `--dummy`, data kosong membuat skrip berhenti dengan pesan jelas.
+
+### FR-11 Penyusunan PRA-RKA ✅
+
+- Satu PRA-RKA per (tahun, SKPD, sub kegiatan); duplikat ditolak.
+- **Dropdown hanya untuk data Kepmendagri** (D28):
+  - sub kegiatan aktif pada **bidang urusan SKPD** (dari kode SKPD) + sub kegiatan penunjang lintas urusan `X.XX` yang dikonkretkan ke bidang utama SKPD (mis. `X.XX.01.2.02.0001` → `2.16.01.2.02.0001`); hierarki urusan..kegiatan terisi otomatis dan disimpan sebagai snapshot;
+  - sumber pendanaan (Lampiran I.H, level rincian ke bawah);
+  - kode rekening belanja (Lampiran I.J, akun 5, sub rincian objek, aktif);
+  - indikator keluaran sub kegiatan & satuannya **terkunci**; SKPD hanya mengisi angka target.
+- **Input manual** (sampai data resminya tersedia): lokasi, kelompok sasaran, alokasi tahun-1 & prakiraan maju, capaian program & hasil (Renstra/Renja), uraian/spesifikasi/satuan/harga item (SSH), kelompok `[#]`/sub-kelompok `[-]`.
+- Penandatangan dipilih dari pegawai SKPD (data SIAPTUBA).
+- Koefisien majemuk hingga 4 faktor (mis. 2 Orang × 6 Bulan); PPN 0/11/12%; jumlah = volume × harga × (1 + PPN) dan total **dihitung ulang di server**; nilai dari browser tidak dipercaya.
+- Simpan mempertahankan ID baris rincian agar catatan pemeriksa per baris tetap tertaut.
+
+### FR-12 Pra-cek PRA-RKA ✅
+
+- Dijalankan worker (antrean kolom `pracek_status`), memakai `verify_dppa.validate()` atas data terstruktur (`tools/pra_rka_doc.py` membentuk struktur yang sama dengan hasil ekstraksi) ditambah rule kelengkapan **KLP** (§7.1).
+- Hasil hanya ditulis bila isian tidak diubah selama diproses; pra-cek yang terhenti dikembalikan ke antrean saat worker start.
+- **AC**: tombol Ajukan hanya aktif bila isian tersimpan, pra-cek `SELESAI`, dan tidak ada Error.
+
+### FR-13 Alur persetujuan ✅
+
+- Ajukan → `DIAJUKAN_BAPPERIDA`; BAPPERIDA setujui → `DIAJUKAN_BPKAD`; BPKAD setujui → `DISETUJUI`. Pemeriksa hanya dapat bertindak pada tahapnya (admin dapat semua).
+- Kembalikan wajib disertai catatan umum (≥ 5 karakter) atau catatan per bagian/baris (`umum`, `header`, `indikator`, `rincian:<id>`); catatan ditampilkan di bagian yang dikomentari.
+- Pengajuan ulang setelah revisi **kembali ke tahap yang mengembalikan** (D33).
+- Setiap pengajuan menaikkan versi dan menyimpan snapshot isian (`pra_rka_versi`); setiap aksi tercatat di riwayat dan audit log. PRA-RKA yang disetujui terkunci.
+
+### FR-14 Akses per peran ✅
+
+- Operator hanya melihat & mengubah PRA-RKA SKPD-nya (Draft/Revisi). Pemeriksa melihat PRA-RKA yang sudah diajukan. Modul B hanya untuk admin & BPKAD.
+- Halaman di luar wewenang → 404; API → 401/403 JSON; body bukan JSON → 400.
+
+### FR-15 Cetak & ekspor PRA-RKA untuk input SIPD (P4)
+
+- Cetak PRA-RKA yang disetujui dalam tata letak mirip "RKA-BELANJA SKPD" SIPD (header, indikator, rincian per rekening, tanda tangan, riwayat persetujuan) dan ekspor Excel, sebagai acuan SKPD menginput ke SIPD.
+
+### FR-16 Pencocokan cetakan SIPD dengan PRA-RKA disetujui (P4)
+
+- SKPD/BPKAD mengunggah cetakan RKA SIPD untuk PRA-RKA yang disetujui; ekstraktor Modul B (profil RKA) membaca berkas lalu membandingkan sub kegiatan, indikator, rekening, item (uraian, koefisien, harga, PPN, jumlah), dan total.
+- Hasil: `SESUAI_SIPD` atau daftar selisih per baris; status ditampilkan di langkah "Diinput ke SIPD" pada alur persetujuan.
+
+### FR-17 Pagu indikatif & indikator Renja (P3)
+
+- Pagu indikatif per SKPD/sub kegiatan (KUA-PPAS) dari BAPPERIDA/TAPD; peringatan/blokir bila total PRA-RKA melebihi pagu.
+- Indikator capaian program & hasil kegiatan dipilih dari data Renstra/Renja (menggantikan input manual).
+
+### FR-18 Standar harga (P6)
+
+- Impor SSH/SBU/HSPK/ASB (format ekspor SIPD) per tahun; item belanja dipilih dari standar harga beserta satuan, harga, dan rekening yang boleh dipakai (menggantikan input manual). Usulan item di luar SSH diputuskan kemudian.
+
 ---
 
 ## 7. Aturan Verifikasi (Ruleset)
@@ -250,6 +355,9 @@ Severity: **E** = Error (wajib diperbaiki), **W** = Warning (perlu justifikasi),
 | VR-06 | Nomenklatur rekening sesuai master; uraian/spesifikasi item bebas salah ketik menurut kamus (mis. "Bussines")                                          | W        | Lampiran I.J; kamus internal        |
 | VR-07 | Sumber dana harus ada di master sumber pendanaan dan konsisten antara header dan rincian                                                               | E        | Lampiran I.H                        |
 | ORG   | Nama organisasi/unit sesuai nomenklatur perangkat daerah (termasuk gabungan urusan)                                                                    | I        | Lampiran I.G                        |
+| KLP   | **Khusus PRA-RKA**: rincian belanja, sumber pendanaan, target keluaran, dan harga item wajib terisi (E); penandatangan dan lokasi dianjurkan (W)        | E / W    | Kelengkapan isian                   |
+
+> Pada pra-cek PRA-RKA, VR-13 (sebelum/sesudah), VR-14 & VR-19 (rencana realisasi), dan VR-21 (tanggal dokumen) tidak berlaku dan dicatat di cakupan rule; tanggal acuan = tanggal pra-cek.
 
 > VR-02 dan tanggal: status master dievaluasi pada **tanggal acuan** verifikasi. Bila kode masih aktif pada **tanggal dokumen**, pesan VR-02 menjelaskan bahwa dokumen disusun sebelum penonaktifan berlaku dan wajib disesuaikan pada pergeseran/perubahan berikutnya (Diktum KEEMPAT huruf b). Severity untuk kasus ini tetap **E** (D16).
 
@@ -275,8 +383,8 @@ Severity: **E** = Error (wajib diperbaiki), **W** = Warning (perlu justifikasi),
 
 | ID    | Aturan                                                                                                                           | Severity | Rujukan               |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------- | -------- | --------------------- |
-| VR-16 | Spesifikasi item wajib ada dan tidak sekadar mengulang uraian                                                                    | W        | Format DPPA           |
-| VR-17 | PPN 0% pada jasa pihak ketiga (objek dalam kamus, awal: `5.1.02.02`) perlu justifikasi                                           | W        | Ketentuan perpajakan  |
+| VR-16 | Spesifikasi item wajib ada dan tidak sekadar mengulang uraian; dikecualikan belanja pegawai/hibah/bansos, barang = Info (D24)     | W / I    | Format DPPA           |
+| VR-17 | PPN 0% pada jasa pihak ketiga yang objek PPN (SSH belum termasuk PPN; rekening bukan objek PPN dikecualikan, D24)               | W        | Ketentuan perpajakan  |
 | VR-18 | Uraian item tidak lazim untuk objek belanja (mis. langganan AI pada "Jasa Konversi Aplikasi") — berbasis kamus/daftar kata kunci | W        | Kamus internal        |
 | VR-19 | Realisasi 100% pada satu bulan untuk belanja jasa 12 bulan → indikasi perencanaan kas tidak wajar                                | I        | Praktik baik          |
 | VR-20 | Nilai "Alokasi Tahun-1" = 0 padahal ada realisasi/riwayat (membutuhkan data riwayat anggaran; belum dievaluasi di prototipe)     | I        | Format DPPA           |
@@ -343,6 +451,25 @@ finding (id, document_id, document_line_id, rule_id, severity, message,
          expected, actual, ref_regulation, ref_page, master_provisional,
          status[OPEN|ACCEPT|OVERRIDE|FALSE_POSITIVE], note, reviewed_by, reviewed_at)
 audit_log (id, actor, action, entity, entity_id, payload, created_at)
+
+-- Modul A (PRA-RKA)
+users (id, siaptuba_id, nama, email, opd_id, opd_nama,
+       role[admin|operator_skpd|verifikator_bapperida|verifikator_bpkad|none], skpd_id, ...)
+skpd (id = bpkad_skpds.id, opd_id_source, kode, kode_dummy, nama, singkatan, status, urutan, sinkron_at)
+pegawai (nip, nama, nama_lengkap, jabatan, pangkat, golongan, skpd_id, dummy, sinkron_at)
+pra_rka (id, tahun, skpd_id, sub_kegiatan_kode, hierarki_json, sumber_dana_kode, lokasi,
+         waktu_mulai, waktu_selesai, kelompok_sasaran, alokasi_sebelum, alokasi_berikut,
+         capaian_tolok_ukur, capaian_target, keluaran_tolok_ukur, keluaran_satuan, keluaran_target,
+         hasil_tolok_ukur, hasil_target, keterangan, penandatangan_nip, total_anggaran,
+         status[DRAFT|DIAJUKAN_BAPPERIDA|DIAJUKAN_BPKAD|REVISI|DISETUJUI], versi,
+         pracek_status[BELUM|ANTRE|PROSES|SELESAI|GAGAL], pracek_json, pracek_at,
+         dibuat_oleh, created_at, updated_at, diajukan_at)          -- unik (tahun, skpd_id, sub_kegiatan_kode)
+pra_rka_rincian (id, pra_rka_id, urutan, rekening_kode, kelompok, sub_kelompok, uraian, spesifikasi,
+                 koefisien_json[{volume, satuan}], volume, satuan, harga, ppn_persen, jumlah, sumber_dana_kode)
+pra_rka_riwayat (id, pra_rka_id, aksi[buat|ajukan|setujui|kembalikan], dari, ke, versi, catatan, actor_id, created_at)
+pra_rka_versi (id, pra_rka_id, versi, snapshot_json, created_at)  -- unik (pra_rka_id, versi)
+pra_rka_catatan (id, pra_rka_id, versi, tahap[BAPPERIDA|BPKAD], target[umum|header|indikator|rincian:<id>],
+                 isi, selesai, actor_id, created_at)
 ```
 
 Catatan:
@@ -352,22 +479,34 @@ Catatan:
 - Kolom `berlaku_mulai/berlaku_sampai` memungkinkan satu kode punya beberapa versi.
 - Kode rekening/sumber dana disimpan dalam format kanonis (D15); `kode_sumber` menyimpan kode asli bila berbeda.
 - `bukti_status` menjelaskan asal status: `snapshot_terakhir`, `penonaktifan` (+ halaman), atau `tidak_tercantum_snapshot_berikut` (nonaktif tanpa bukti eksplisit — prioritas review BPKAD).
+- Nilai PRA-RKA: rupiah `BigInt`, volume `Decimal(18,4)`, PPN `Decimal(5,2)`; snapshot versi menyimpan angka sebagai number JSON.
 - Skema fisik: `web/prisma/schema.prisma`. Tabel master memakai nama & kolom yang identik dengan SQLite hasil pipeline (`data/master/*.sqlite`) agar query mesin sama untuk kedua backend; `tools/import_master_pg.py` memuatnya ke PostgreSQL dalam satu transaksi. Riwayat G/H/J digabung di `lampiran_history` (kolom `bagian`).
 
 ---
 
 ## 9. UX / Layar
 
-Tampilan mengikuti design system SIAPTUBA (navy `#1E2A5E`, Public Sans, gaya kartu Sneat). Status per layar setelah Fase A:
+Tampilan mengikuti halaman BPKAD di SIAPTUBA (D34): primary hijau toska `#16a085` (`theme-default.css` SIAPTUBA), kartu KPI bergradien, kop berbadge "BPKAD Kab. Tulang Bawang", logo Tulang Bawang, Public Sans; tanpa navbar, panel pengguna di bawah sidebar. Menu sidebar mengikuti peran.
 
-1. **Beranda** ✅ — statistik (dokumen, selesai, rata-rata skor, total Error), daftar dokumen dengan status, skor, E/W/I.
-2. **Unggah** ✅ — drag & drop, jenis/tahun/tanggal acuan, penjelasan langkah yang akan terjadi.
-3. **Hasil verifikasi** ✅ — stepper progres langsung (unggah → pra-cek → ekstraksi → pencocokan master & rule → hasil), kartu skor, E/W/I, kode nonaktif yang dipakai, identitas dokumen hasil ekstraksi, cakupan rule, ekspor Excel.
-4. **Detail temuan** ✅ — tabel temuan (filter severity/rule/status), panel kanan: seharusnya vs tertulis, rujukan, penanda master provisional, cara rule memeriksa, aksi review + catatan.
-5. **Penampil dokumen** ✅ sebagian — modal PDF yang melompat ke halaman temuan; highlight baris belum ada.
-6. **Cara Kerja** ✅ (tambahan) — alur 7 langkah, basis pengetahuan (regulasi + statistik master langsung dari DB), tabel 21 rule, arti severity & skor, arti status review.
-7. **Master Data** ✅ sebagian — pencarian kode/uraian per bagian, detail status, masa berlaku, pengganti, riwayat versi, daftar penonaktifan; impor CSV & paket uji BPKAD belum.
-8. **Pengguna** ✅ — pemberian peran. **Aturan** dan **Pengaturan** lainnya belum.
+**Modul A — PRA-RKA**
+
+1. **Beranda** ✅ — kartu status (draft/revisi, di BAPPERIDA, di BPKAD, disetujui, anggaran disetujui) dan daftar "perlu tindakan Anda" sesuai peran.
+2. **Daftar PRA-RKA** ✅ — filter per status, dibatasi sesuai peran.
+3. **Susun PRA-RKA** ✅ — pilih sub kegiatan dari Kepmendagri dengan pratinjau kinerja, indikator, dan satuan yang terkunci.
+4. **Detail PRA-RKA** ✅ — stepper alur persetujuan; form identitas, indikator, rincian per rekening (koefisien majemuk, PPN, jumlah otomatis); panel ringkasan + Simpan/Pra-cek/Ajukan; hasil pra-cek; panel pemeriksaan (catatan umum, catatan per bagian/baris, Setujui/Kembalikan); riwayat.
+5. **Cetak/ekspor PRA-RKA & pencocokan SIPD** — P4.
+
+**Modul B — Verifikasi SIPD** (admin & BPKAD)
+
+6. **Hasil Verifikasi** ✅ (sebelumnya Beranda) — daftar dokumen dengan status, skor, E/W/I.
+7. **Unggah** ✅ — drag & drop, jenis DPA/RKA, tahun, tanggal acuan.
+8. **Hasil verifikasi dokumen** ✅ — stepper progres, skor, E/W/I, identitas, cakupan rule, temuan + review, penampil PDF, ekspor Excel, hapus (admin).
+
+**Umum**
+
+9. **Cara Kerja** ✅ — alur, basis pengetahuan, tabel rule (termasuk "Apa itu VR?"), skor, tinjauan, dan 34 istilah.
+10. **Master Data** ✅ sebagian — pencarian kode, status, riwayat; impor CSV & paket uji BPKAD belum.
+11. **Pengguna** ✅ — peran + SKPD operator. **Aturan** dan **Pengaturan** belum.
 
 Prinsip: setiap temuan maksimal 2 klik dari daftar ke bukti di dokumen.
 
@@ -400,11 +539,14 @@ SIAPTUBA ──kartu modul eksternal + SSO OAuth2──► web/  Next.js 16 + Ty
                                        users · audit_logs                pra-cek → ekstraksi → rule
                                                    ▲                     (tools/verify_dppa.py)
                                       tools/import_master_pg.py ◄── pipeline master tools/ (SQLite)
+                                       skpd · pegawai · pra_rka*  ◄── tools/sinkron_siaptuba.py ◄── MySQL SIAPTUBA
+                                                                       (bpkad_skpds, profiles; baca saja)
 ```
 
 - **Frontend/Backend**: Next.js 16 (App Router, tanpa Cache Components karena semua halaman membaca sesi) + TypeScript + Tailwind 4; komponen sendiri bergaya Sneat (bukan shadcn/ui) agar serupa SIAPTUBA.
 - **DB**: PostgreSQL 16 (server kantor) + Prisma 7 dengan adapter `@prisma/adapter-pg`; migrasi di `web/prisma/migrations`.
-- **Worker**: Python (3.9+; image Docker 3.12) + pdfplumber + psycopg 3. Antrean memakai tabel `documents` (D21): status `DRAFT` diklaim `FOR UPDATE SKIP LOCKED`, kolom `progress` diperbarui per langkah untuk stepper UI, dokumen terkunci > 15 menit ditandai `FAILED`.
+- **Worker**: Python (3.9+; image Docker 3.12) + pdfplumber + psycopg 3. Dua antrean, keduanya `FOR UPDATE SKIP LOCKED`: pra-cek PRA-RKA (`pra_rka.pracek_status = ANTRE`, diproses lebih dulu karena ditunggu pengguna) dan dokumen SIPD (`documents.status = DRAFT`, D21; kolom `progress` untuk stepper; terkunci > 15 menit → `FAILED`). Koneksi database yang putus (mis. VPN) disambung ulang dengan jeda 5–60 detik.
+- **Sinkronisasi SIAPTUBA**: `SIAPTUBA_DB_URL` (akses baca MySQL) untuk `tools/sinkron_siaptuba.py`; dijalankan admin saat data SKPD/pegawai berubah.
 - **Penyimpanan file**: folder `UPLOAD_DIR` bersama web & worker (volume Docker); PDF diakses hanya lewat route terautentikasi. S3-compatible di Fase 2.
 - **Login**: SSO SIAPTUBA (OAuth2 authorization code ke Passport SIAPTUBA, profil dari `/api/sso/user`); login pengembangan hanya bila `AUTH_DEV_LOGIN=true` dan ditolak di production. Panduan: `docs/integrasi-siaptuba.md`.
 - **Deployment**: `docker-compose.yml` (web + worker), PostgreSQL eksternal.
@@ -414,15 +556,30 @@ SIAPTUBA ──kartu modul eksternal + SSO OAuth2──► web/  Next.js 16 + Ty
 
 ## 12. Rencana Rilis
 
-| Fase         | Isi                                                                                                                                                                      | Estimasi   | Status                                                                                           |
-| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------- | ------------------------------------------------------------------------------------------------ |
-| **Sprint 0** | Pipeline master data: manifest → ekstraksi koordinat (C/G/H/J + penonaktifan) → konsolidasi base+patch → CSV/SQLite/JSONL → paket uji BPKAD                              | 2–3 minggu | ✅ selesai (master `provisional`); bonus: prototipe verifikator `verify_dppa.py` + uji regresi   |
-| **Fase A**   | Aplikasi web + worker: SSO, unggah, antrean, stepper progres, hasil & skor, review temuan, ekspor Excel, Cara Kerja, Master Data, Pengguna; master di PostgreSQL; Docker | —          | ✅ selesai (2026-11-04); belum: impor penilaian BPKAD, ekspor PDF, highlight baris, layar Aturan |
-| **Fase B**   | AI agent pendamping verifikasi (penjelasan temuan, tanya-jawab dokumen, telaah kewajaran) dengan basis pengetahuan master + regulasi                                     | —          | belum mulai                                                                                      |
-| **Sprint 1** | (digantikan Fase A) Unggah PDF digital + ekstraksi DPPA + VR-01..VR-07; migrasi master ke PostgreSQL; impor hasil penilaian BPKAD                                        | 2 minggu   | sebagian besar di Fase A                                                                         |
-| **Sprint 2** | VR-08..VR-15, laporan & ekspor, review temuan                                                                                                                            | 2 minggu   | —                                                                                                |
-| **Sprint 3** | VR-16..VR-21, penampil dokumen, audit log, uji akurasi                                                                                                                   | 2 minggu   | —                                                                                                |
-| **Fase 2**   | OCR scan, dashboard, multi-SKPD/multi-pemda, integrasi SIPD                                                                                                              | TBD        | —                                                                                                |
+| Fase | Isi | Status |
+| --- | --- | --- |
+| **Sprint 0** | Pipeline master data Kepmendagri → SQLite → paket uji BPKAD | ✅ selesai (master `provisional`) |
+| **Fase A** | Modul B: aplikasi web + worker verifikasi cetakan SIPD, SSO, review temuan, ekspor Excel | ✅ selesai (2026-11-04) |
+| **Fase A+** | Ekstraksi sel tabel + profil DPA/RKA (31/31 dokumen korpus), kalibrasi VR-16/VR-17, batas skor, UI tema BPKAD | ✅ selesai (2026-11-05) |
+| **P0** | Fondasi PRA-RKA: peran baru, skema, sinkron SKPD & pegawai SIAPTUBA (dummy) | ✅ selesai (2026-11-05) |
+| **P1** | Penyusunan PRA-RKA: dropdown Kepmendagri, input manual, rincian, hitungan server, pra-cek | ✅ selesai (2026-11-05) |
+| **P2** | Alur persetujuan BAPPERIDA → BPKAD, catatan per baris, versi, riwayat, akses per peran | ✅ selesai (2026-11-05); uji alur 26/26 lulus |
+| **P4** ⬅ berikutnya | Cetak/ekspor PRA-RKA (format mirip RKA SIPD) + pencocokan otomatis cetakan SIPD dengan PRA-RKA disetujui (FR-15, FR-16) | belum mulai |
+| **P3** | Pagu indikatif & indikator Renja (FR-17) | menunggu data BAPPERIDA |
+| **P5** | Uji coba 2–3 SKPD percontohan (mis. Kominfo) bersama BAPPERIDA & BPKAD, satu siklus penuh | setelah P4 |
+| **P6** | Standar harga SSH/SBU/HSPK/ASB (FR-18) | menunggu data BPKAD |
+| **Lainnya** | Notifikasi pengajuan/pengembalian (SIAPTUBA/FCM), impor penilaian master BPKAD, layar Aturan & kamus, integrasi kartu modul + SSO produksi | — |
+| **Fase B** | AI agent pendamping (penjelasan temuan, tanya-jawab regulasi) + Voyage embedding/rerank (saran kode pengganti, kewajaran item, saran rekening); fallback ekstraksi AI di nawasena bila diperlukan (D23) | belum mulai |
+| **Fase 2** | OCR scan, dashboard pimpinan, RKA perubahan di PRA-RKA, multi-pemda, integrasi API SIPD | — |
+
+**Urutan yang disarankan dan alasannya:**
+
+1. **P4 lebih dulu**: menutup alur sampai SIPD dan memakai ulang ekstraktor yang sudah teruji, tanpa menunggu data dari pihak lain. Tanpa P4, tidak ada bukti bahwa yang diinput ke SIPD sama dengan yang disetujui.
+2. **P5 uji coba** dengan SKPD percontohan begitu P4 selesai, memakai data dummy/manual. Masukan pengguna nyata lebih berharga daripada menambah fitur.
+3. **P3 dan P6** segera setelah BAPPERIDA (pagu, Renja) dan BPKAD (SSH) menyerahkan datanya; struktur penggantinya sudah disiapkan sebagai input manual.
+4. **Fase B** setelah alur stabil dipakai pengguna.
+
+**Data yang perlu disiapkan pihak lain** (penentu jadwal P3/P6 dan produksi): SSH TA 2027 (BPKAD), pagu indikatif per SKPD/sub kegiatan dan indikator Renstra/Renja (BAPPERIDA), `kode_skpd` resmi di `bpkad_skpds` dan data `profiles` di SIAPTUBA, daftar akun pemeriksa & operator per SKPD, OAuth client SSO produksi.
 
 Hasil Sprint 0 (master per 4 November 2026, seluruhnya `provisional`):
 
@@ -434,7 +591,9 @@ Hasil Sprint 0 (master per 4 November 2026, seluruhnya `provisional`):
 | H sumber pendanaan    | 840    | 200      | —       |
 | J rekening (akun 4–6) | 15.391 | 1.005    | —       |
 
-Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikasi dengan hasil sesuai ekspektasi manual, tanpa false negative pada VR-01/VR-02/VR-11. Sampai Fase A, ekstraktor DPPA baru diuji pada 1 dokumen (sampel Tulang Bawang); hasil lewat aplikasi identik dengan prototipe (skor 38, 1 E / 8 W / 2 I).
+Definisi selesai (DoD) Modul A: satu siklus penuh PRA-RKA (susun → BAPPERIDA → BPKAD → input SIPD → pencocokan SESUAI) berhasil untuk ≥ 3 SKPD percontohan tanpa isian Kepmendagri yang diketik manual.
+
+Definisi selesai (DoD) Modul B: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikasi dengan hasil sesuai ekspektasi manual, tanpa false negative pada VR-01/VR-02/VR-11. Korpus uji saat ini 31 dokumen nyata (24 Perubahan DPA, 6 RKA, 1 DPPA pergeseran), semuanya lolos ekstraksi dan pemeriksaan konsistensi tanpa temuan aritmatika palsu (`tools/test_korpus.py`).
 
 ---
 
@@ -450,6 +609,10 @@ Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikas
 | OCR dokumen scan tidak akurat                                       | False positive/negative       | Tandai "perlu review", wajib konfirmasi manusia                                                                          |
 | Perubahan regulasi di tengah tahun                                  | Aturan usang                  | Versioning regulasi + tanggal berlaku + peringatan                                                                       |
 | Dokumen memuat data sensitif                                        | Kebocoran                     | RBAC, on-prem, enkripsi, retensi terbatas; PDF sumber & hasil tidak disimpan di repositori kode                          |
+| Item & harga belanja masih input manual (SSH belum tersedia)        | SKPD masih dapat mengarang item/harga | Kode & nomenklatur sudah terkunci; pemeriksaan BPKAD + pra-cek (VR-16/17/18); prioritaskan SSH (P6)               |
+| Data SKPD & pegawai masih dummy                                     | Kode SKPD/penandatangan tidak sesuai kenyataan | Ditandai dummy di UI; lengkapi `kode_skpd` & `profiles` SIAPTUBA sebelum uji coba                     |
+| Yang diinput ke SIPD berbeda dari PRA-RKA disetujui                 | Persetujuan tidak bermakna    | Pencocokan otomatis cetakan SIPD (P4)                                                                                    |
+| Beban & keterlambatan pemeriksaan BAPPERIDA/BPKAD                   | Penyusunan anggaran tertahan  | Beranda antrean per pemeriksa, catatan per baris; notifikasi (berikutnya)                                                 |
 
 ---
 
@@ -462,9 +625,9 @@ Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikas
 | D3  | Single-tenant, satu instance per pemda                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | ✅ ditetapkan              |
 | D4  | Stack: Next.js + PostgreSQL + worker Python                                                                                                                                                                                                                                                                                                                                                                                                                                                            | ✅ ditetapkan              |
 | D5  | Deployment on-prem (Docker)                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | ✅ ditetapkan              |
-| D6  | Peran MVP: admin + verifikator                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | ✅ ditetapkan              |
+| D6  | Peran MVP: admin + verifikator                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | ⤴ digantikan D25          |
 | D7  | Output: Excel + PDF                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | ✅ ditetapkan              |
-| D8  | Tanpa koreksi otomatis dokumen                                                                                                                                                                                                                                                                                                                                                                                                                                                                         | ✅ ditetapkan              |
+| D8  | Tanpa koreksi otomatis dokumen (Modul B). Modul A tidak mengoreksi, tetapi mencegah lewat isian dari master                                                                                                                                                                                                                                                                                                                                                                                             | ✅ ditetapkan              |
 | D9  | Integrasi SIPD ditunda ke Fase 2                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | ✅ ditetapkan              |
 | D10 | **Tidak ada split fisik PDF**; memakai scope manifest + rentang halaman                                                                                                                                                                                                                                                                                                                                                                                                                                | ✅ ditetapkan              |
 | D11 | Konsolidasi base 2021 + perubahan 2023→2026, **versi terbaru menang**, penonaktifan akumulatif. Sifat sumber ditetapkan per dokumen × bagian di manifest: **C dan G = snapshot penuh** (kode yang hilang dari snapshot berikutnya otomatis nonaktif); **H dan J = diff/parsial** pada perubahan (kode tidak hilang karena tidak disebut ulang; status nonaktif hanya dari `PENONAKTIFAN_H`/`PENONAKTIFAN_K` eksplisit), dengan pengecualian yang dicatat di manifest (base 2021 dan H 2024 = snapshot) | ✅ ditetapkan              |
@@ -481,12 +644,27 @@ Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikas
 | D22 | **Jenis dokumen pilihan pengguna menentukan profil ekstraksi** (tanpa deteksi otomatis): `DPA` (DPA, Perubahan DPA, DPPA pergeseran) atau `RKA` (RKA-Belanja SKPD murni/perubahan). Pilihan divalidasi: label khas profil dan tahun anggaran di kop wajib cocok, jika tidak proses berhenti dengan pesan untuk mengunggah ulang | ✅ ditetapkan (2026-11-05) |
 | D23 | Ekstraksi **hybrid**: lokal berbasis sel tabel lebih dulu; bila gagal atau tidak lolos pemeriksaan konsistensi, dikirim ke AI lewat endpoint baru di **nawasena-chat-agent** (bukan turunan `verifikasiDokumen.ts`). Hasil AI wajib lolos grounding (angka/kode ada di teks PDF) dan rekonsiliasi sebelum dipakai. Pengiriman dokumen ke penyedia AI diizinkan | ✅ ditetapkan (2026-11-05); fallback AI **ditunda**: korpus 31 dokumen dan 10 DPA unggahan uji lolos ekstraksi lokal. Dibangun bila ada dokumen yang gagal lokal/tidak konsisten (format baru, cetakan berbeda) |
 | D24 | Kalibrasi rule: **SSH belum termasuk PPN**, jadi VR-17 tetap Warning untuk jasa pihak ketiga yang objek PPN; rekening bukan objek PPN (honorarium & jasa tenaga perorangan, PPPK, iuran jaminan, pajak/bea, tagihan utilitas) dikecualikan lewat kamus `ppn_bukan_objek`. **Potongan skor dibatasi per rule per dokumen**: Warning maks. 15, Info maks. 3, Error tanpa batas. **VR-16** dikecualikan untuk belanja pegawai (5.1.01), hibah (5.1.05), bansos (5.1.06); pada belanja barang (5.1.02.01) spesifikasi yang mengulang uraian cukup Info (kamus `spesifikasi`). ORG dibiarkan seperti semula | ✅ ditetapkan (2026-11-05) |
+| D25 | **Alur PRA-RKA** (diskusi BPKAD): SKPD menyusun PRA-RKA → BAPPERIDA → BPKAD → SKPD input ke SIPD. Peran: `admin`, `operator_skpd`, `verifikator_bapperida`, `verifikator_bpkad` (peran `verifikator` lama menjadi `verifikator_bpkad`) | ✅ ditetapkan (2026-11-05) |
+| D26 | Tahun anggaran **2027**, RKA murni; RKA perubahan (sebelum/sesudah) menyusul | ✅ ditetapkan (2026-11-05) |
+| D27 | Satu PRA-RKA = **satu sub kegiatan**, seperti cetakan SIPD | ✅ ditetapkan (2026-11-05) |
+| D28 | **Dropdown hanya untuk data yang ada di Kepmendagri** (sub kegiatan, sumber pendanaan, kode rekening, indikator keluaran & satuan). Isian lain diinput manual sampai data resminya tersedia. Sub kegiatan dibatasi bidang urusan SKPD; kode `X.XX` dikonkretkan ke bidang utama SKPD | ✅ ditetapkan (2026-11-05) |
+| D29 | Pembagian pemeriksaan: BAPPERIDA = program, sub kegiatan, indikator, pagu; BPKAD = rekening, item, harga, PPN, total | ✅ ditetapkan (2026-11-05) |
+| D30 | Belanja pegawai diisi SKPD per rekening `5.1.01` (koefisien 1 Tahun); integrasi data kepegawaian menyusul | ✅ ditetapkan (2026-11-05) |
+| D31 | Fitur verifikasi cetakan SIPD (Modul B) dipertahankan untuk DPA berjalan dan dipakai ulang untuk pencocokan SIPD (P4) | ✅ ditetapkan (2026-11-05) |
+| D32 | Nama SKPD dari SIAPTUBA **`bpkad_skpds`**, data pegawai dari **`profiles`** (bukan `users`); hanya dibaca lalu disalin. Selama pengembangan boleh **data dummy berformat asli**, ditandai dan hanya dibuat dengan `--dummy` | ✅ ditetapkan (2026-11-05) |
+| D33 | Pengajuan ulang setelah revisi kembali ke **tahap yang mengembalikan**; kembalikan wajib bercatatan; ajukan wajib pra-cek bersih dari Error | ✅ diterapkan (P2) |
+| D34 | UI mengikuti halaman BPKAD SIAPTUBA: primary `#16a085`, kartu KPI gradien, logo Tulang Bawang, tanpa navbar (panel pengguna di sidebar), menu per peran | ✅ ditetapkan (2026-11-05) |
 
 ### Pertanyaan yang Masih Terbuka
 
 1. Apakah laporan harus mengikuti format resmi tertentu (mis. kertas kerja pemeriksaan BPKAD)?
 2. Apakah diperlukan dukungan multi-tahun anggaran dan perbandingan antar tahun?
 3. Apakah ada API SIPD yang tersedia untuk integrasi Fase 2?
+4. Format cetak PRA-RKA (P4): cukup mengikuti tata letak RKA-BELANJA SKPD SIPD, atau ada format resmi PRA-RKA dari BPKAD/BAPPERIDA (termasuk kolom tanda tangan & lembar persetujuan)?
+5. Siapa yang mengunggah cetakan SIPD untuk pencocokan (P4): operator SKPD setelah input, atau BPKAD?
+6. Apakah pagu indikatif (P3) bersifat **blokir** (tidak bisa diajukan bila melebihi) atau cukup **peringatan**?
+7. Apakah item di luar SSH boleh diusulkan SKPD (diputuskan BPKAD) setelah SSH tersedia (P6)?
+8. Perlukah notifikasi (SIAPTUBA/FCM) saat PRA-RKA diajukan, dikembalikan, atau disetujui?
 
 ---
 
@@ -504,6 +682,11 @@ Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikas
 | Konflik         | Status master untuk kode yang di sumber tercantum aktif sekaligus dinonaktifkan                          |
 | Tanggal acuan   | Tanggal status master yang dipakai verifikasi (default: hari verifikasi); dibedakan dari tanggal dokumen |
 | Provisional     | Baris master hasil ekstraksi yang belum dinilai BPKAD                                                    |
+| PRA-RKA         | Rancangan RKA sub kegiatan yang disusun SKPD dan disetujui BAPPERIDA & BPKAD sebelum diinput ke SIPD     |
+| Pra-cek         | Pemeriksaan otomatis PRA-RKA (rule VR + KLP) sebelum diajukan                                            |
+| SSH/SBU/HSPK/ASB | Standar Satuan Harga, Standar Biaya Umum, Harga Satuan Pokok Kegiatan, Analisis Standar Belanja pemda  |
+| Pagu indikatif  | Batas anggaran per SKPD/sub kegiatan dari KUA-PPAS                                                       |
+| Renstra/Renja   | Rencana Strategis/Rencana Kerja SKPD, sumber indikator program & kegiatan                                |
 
 ---
 
