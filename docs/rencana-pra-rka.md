@@ -126,6 +126,19 @@ Urutan yang disarankan: **P0 → P1 → P2** sudah cukup untuk demo alur lengkap
 5. **Belanja pegawai**: nilainya diisi manual oleh SKPD, atau diambil dari data kepegawaian (BKPSDM di SIAPTUBA)?
 6. **Nasib fitur verifikasi PDF yang ada**: tetap dipertahankan untuk dokumen yang sudah ada di SIPD (DPA berjalan), dan dipakai ulang untuk pencocokan SIPD (P4)?
 
+## 7a. Keputusan (5 November 2026)
+
+| # | Keputusan |
+|---|---|
+| K1 | Tahun anggaran **2027**, RKA murni. RKA perubahan (sebelum/sesudah) menyusul |
+| K2 | Satu PRA-RKA = **satu sub kegiatan**, seperti cetakan SIPD |
+| K3 | **Dropdown hanya untuk data yang ada di Kepmendagri**: sub kegiatan (hierarki otomatis), sumber pendanaan, kode rekening, indikator keluaran sub kegiatan & satuannya. Isian lain, termasuk item belanja, harga, lokasi, capaian program, dan hasil, **diinput manual** sampai data resminya (SSH, Renja, wilayah) tersedia |
+| K4 | Pembagian pemeriksaan: BAPPERIDA = program, sub kegiatan, indikator, pagu; BPKAD = rekening, item, harga, PPN, total |
+| K5 | Belanja pegawai diisi per rekening `5.1.01` oleh SKPD |
+| K6 | Fitur verifikasi PDF SIPD yang ada dipertahankan dan dipakai ulang untuk pencocokan SIPD (P4) |
+| K7 | Nama SKPD dari tabel SIAPTUBA **`bpkad_skpds`**; data pegawai dari tabel **`profiles`** (bukan `users`). Keduanya hanya dibaca dan disalin ke database aplikasi lewat skrip sinkronisasi |
+| K8 | Selama pengembangan boleh memakai **data dummy berformat seperti data asli**, mis. kode SKPD format SIPD, NIP 18 digit, nama bergelar, pangkat/golongan. Data dummy ditandai dan hanya dibuat atas perintah eksplisit (`--dummy`). Kondisi lokal: `kode_skpd` di `bpkad_skpds` masih kosong dan `profiles` belum berisi data |
+
 ## 8. Dampak ke PRD
 
 PRD v0.3 perlu direvisi karena tujuan produk bergeser dari "memverifikasi dokumen SIPD" menjadi "menyusun dan menyetujui PRA-RKA sebelum SIPD, lalu memastikan SIPD sesuai". Yang terdampak antara lain §2 (tujuan), §3 dan D6 (peran: tambah operator SKPD, verifikator BAPPERIDA dan BPKAD), §4 (lingkup), §5 (alur), §6 (kebutuhan fungsional baru), §8 (data model), dan §12 (rencana rilis). Revisi dilakukan setelah keputusan di §7 diambil.
