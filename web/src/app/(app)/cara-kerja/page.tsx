@@ -4,7 +4,7 @@ import { Badge, Card, PageHeader, SeverityBadge } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { STATUS_TEMUAN, tanggal, waktu } from "@/lib/format";
-import { BOBOT, RULES } from "@/lib/rules";
+import { BATAS, BOBOT, RULES } from "@/lib/rules";
 
 export const metadata = { title: "Cara kerja" };
 
@@ -156,13 +156,13 @@ export default async function CaraKerjaPage() {
         <Card title="4. Membaca hasil">
           <ul className="space-y-3">
             <li className="flex items-start gap-3"><SeverityBadge s="E" /><span><b className="text-heading">Error</b> — melanggar kodefikasi atau aritmatika; wajib diperbaiki. Mengurangi skor {BOBOT.E} poin.</span></li>
-            <li className="flex items-start gap-3"><SeverityBadge s="W" /><span><b className="text-heading">Warning</b> — perlu justifikasi dari SKPD. Mengurangi skor {BOBOT.W} poin.</span></li>
-            <li className="flex items-start gap-3"><SeverityBadge s="I" /><span><b className="text-heading">Info</b> — catatan praktik baik. Mengurangi skor {BOBOT.I} poin.</span></li>
+            <li className="flex items-start gap-3"><SeverityBadge s="W" /><span><b className="text-heading">Warning</b> — perlu justifikasi dari SKPD. Mengurangi skor {BOBOT.W} poin, maksimal {BATAS.W} poin per rule.</span></li>
+            <li className="flex items-start gap-3"><SeverityBadge s="I" /><span><b className="text-heading">Info</b> — catatan praktik baik. Mengurangi skor {BOBOT.I} poin, maksimal {BATAS.I} poin per rule.</span></li>
           </ul>
           <p className="mt-4 rounded-md bg-page px-4 py-3 font-mono text-sm text-heading">
-            skor = maks(0, 100 − {BOBOT.E}·E − {BOBOT.W}·W − {BOBOT.I}·I)
+            skor = maks(0, 100 − {BOBOT.E}·E − Σ<sub>rule</sub> min({BOBOT.W}·W, {BATAS.W}) − Σ<sub>rule</sub> min({BOBOT.I}·I, {BATAS.I}))
           </p>
-          <p className="mt-2 text-xs text-muted">Rumus selama uji coba (PRD D19); dievaluasi ulang setelah 20 dokumen uji.</p>
+          <p className="mt-2 text-xs text-muted">Rumus selama uji coba (PRD D19, D24); potongan Warning dan Info dibatasi per rule agar rule per item tidak menenggelamkan skor.</p>
         </Card>
         <Card title="5. Meninjau temuan">
           <ul className="space-y-2">

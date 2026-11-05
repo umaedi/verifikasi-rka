@@ -83,6 +83,21 @@ def main():
             cek(f"{nama} ditolak", True)
     cek("ekstraksi sampel konsisten", doc["masalah"] == [], doc["masalah"])
 
+    # VR-17 hanya untuk jasa yang objek PPN: honorarium perorangan dikecualikan
+    d = copy.deepcopy(doc)
+    for it in d["item"]:
+        it["rekening"] = "5.1.02.02.001.00003"  # Honorarium Narasumber ... (master)
+    T, _ = v.validate(d, mst, kamus, ACUAN)
+    cek("VR-17 tidak untuk honorarium", not any(t["rule_id"] == "VR-17" for t in T))
+
+    # skor: potongan dibatasi per rule (W maks 15, I maks 3), Error tanpa batas
+    def t(rule, sev, status="OPEN"):
+        return {"rule_id": rule, "severity": sev, "status": status}
+    cek("skor batas warning", v.skor([t("VR-16", "W")] * 20) == 85)
+    cek("skor batas info", v.skor([t("ORG", "I")] * 9) == 97)
+    cek("skor error tanpa batas", v.skor([t("VR-02", "E")] * 3 + [t("VR-16", "W")] * 4) == 25)
+    cek("skor abaikan override", v.skor([t("VR-02", "E", "OVERRIDE")]) == 100)
+
     # kode lintas urusan X.XX (program penunjang) dicocokkan ke kode konkret dokumen
     cek("wildcard sub kegiatan X.XX", (mst.subkegiatan("2.16.01.2.01.0001") or {})["kode"] == "X.XX.01.2.01.0001")
     cek("wildcard hierarki X.XX", (mst.hierarki("2.16.01") or {})["kode"] == "X.XX.01")

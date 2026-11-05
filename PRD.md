@@ -18,6 +18,7 @@
 | 0.1   | 2026-11-03 | Draft awal                                                                                                                                                                                                                                                                                                                                   |
 | 0.2   | 2026-11-04 | Disesuaikan dengan hasil Sprint 0: status master `konflik` (FR-03, D14), format kode rekening kanonis (D15), `master_hierarki` dan kolom master lengkap (§8), sifat sumber per dokumen×bagian (FR-07b), pemakaian master `provisional` (FR-07c), rule ORG + skor (§7), Lampiran A untuk semua versi, perbaikan inkonsistensi status/severity |
 | 0.2.1 | 2026-11-04 | Keputusan D16 (VR-02 tetap Error), D17 (master `provisional` dipakai selama uji coba), D18 (kode pengganti heuristik), D19 (rumus skor)                                                                                                                                                                                                      |
+| 0.3.2 | 2026-11-05 | Kalibrasi VR-17 dan batas potongan skor per rule (D24) |
 | 0.3.1 | 2026-11-05 | Ekstraksi berbasis sel tabel + profil DPA/RKA (D22), rencana ekstraksi hybrid dengan AI di nawasena (D23), pencocokan kode lintas urusan `X.XX` |
 | 0.3   | 2026-11-04 | Fase A: aplikasi terpisah yang ditautkan dari SIAPTUBA sebagai modul eksternal + SSO (D20), antrean tabel `documents` (D21); §9 layar aktual, §11 arsitektur aktual, §12 status                                                                                                                                                              |
 
@@ -290,13 +291,13 @@ Severity: **E** = Error (wajib diperbaiki), **W** = Warning (perlu justifikasi),
 
 ### 7.6 Skor kepatuhan
 
-Rumus yang dipakai selama uji coba (D19):
+Rumus yang dipakai selama uji coba (D19, D24):
 
 ```
-skor = max(0, 100 − 20·E − 5·W − 1·I)
+skor = max(0, 100 − 20·E − Σ_rule min(5·W_rule, 15) − Σ_rule min(1·I_rule, 3))
 ```
 
-Hanya temuan berstatus `OPEN` atau `ACCEPT` yang dihitung.
+Hanya temuan berstatus `OPEN` atau `ACCEPT` yang dihitung. Batas per rule mencegah rule yang dinilai per item (mis. VR-16, VR-17) menenggelamkan skor; semua temuan tetap tercantum di daftar.
 
 ---
 
@@ -479,6 +480,7 @@ Definisi selesai (DoD) MVP: 20 dokumen uji (10 patuh, 10 bermasalah) diverifikas
 | D21 | Database aplikasi di PostgreSQL server kantor (`verifikasi_rka`, akses via VPN); antrean worker memakai tabel `documents`, tanpa Redis                                                                                                                                                                                                                                                                                                                                                                 | ✅ ditetapkan (2026-11-04) |
 | D22 | **Jenis dokumen pilihan pengguna menentukan profil ekstraksi** (tanpa deteksi otomatis): `DPA` (DPA, Perubahan DPA, DPPA pergeseran) atau `RKA` (RKA-Belanja SKPD murni/perubahan). Pilihan divalidasi: label khas profil dan tahun anggaran di kop wajib cocok, jika tidak proses berhenti dengan pesan untuk mengunggah ulang | ✅ ditetapkan (2026-11-05) |
 | D23 | Ekstraksi **hybrid**: lokal berbasis sel tabel lebih dulu; bila gagal atau tidak lolos pemeriksaan konsistensi, dikirim ke AI lewat endpoint baru di **nawasena-chat-agent** (bukan turunan `verifikasiDokumen.ts`). Hasil AI wajib lolos grounding (angka/kode ada di teks PDF) dan rekonsiliasi sebelum dipakai. Pengiriman dokumen ke penyedia AI diizinkan | ✅ ditetapkan (2026-11-05); fallback AI **ditunda**: korpus 31 dokumen dan 10 DPA unggahan uji lolos ekstraksi lokal. Dibangun bila ada dokumen yang gagal lokal/tidak konsisten (format baru, cetakan berbeda) |
+| D24 | Kalibrasi rule: **SSH belum termasuk PPN**, jadi VR-17 tetap Warning untuk jasa pihak ketiga yang objek PPN; rekening bukan objek PPN (honorarium & jasa tenaga perorangan, PPPK, iuran jaminan, pajak/bea, tagihan utilitas) dikecualikan lewat kamus `ppn_bukan_objek`. **Potongan skor dibatasi per rule per dokumen**: Warning maks. 15, Info maks. 3, Error tanpa batas. ORG dibiarkan seperti semula | ✅ ditetapkan (2026-11-05) |
 
 ### Pertanyaan yang Masih Terbuka
 

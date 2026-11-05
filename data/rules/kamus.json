@@ -1,5 +1,5 @@
 {
-  "versi": 1,
+  "versi": 2,
   "catatan": "Kamus rule yang dapat diperluas admin (PRD FR-04, VR-06, VR-18).",
   "salah_ketik": {
     "bussines": "business",
@@ -12,10 +12,40 @@
     "konsumsy": "konsumsi"
   },
   "uraian_tidak_lazim": {
-    "kata_kunci": ["chatgpt", "openai", "langganan ai", "layanan ai", "gemini advanced",
-                   "claude pro", "copilot pro", "midjourney", "netflix", "spotify",
-                   "youtube premium", "disney+", "canva pro"],
+    "kata_kunci": [
+      "chatgpt",
+      "openai",
+      "langganan ai",
+      "layanan ai",
+      "gemini advanced",
+      "claude pro",
+      "copilot pro",
+      "midjourney",
+      "netflix",
+      "spotify",
+      "youtube premium",
+      "disney+",
+      "canva pro"
+    ],
     "keterangan": "Langganan layanan konsumen/AI generik; uji kesesuaian dengan objek belanja."
   },
-  "objek_jasa_pihak_ketiga": ["5.1.02.02"]
+  "objek_jasa_pihak_ketiga": [
+    "5.1.02.02"
+  ],
+  "ppn_bukan_objek": {
+    "keterangan": "Rekening jasa yang bukan objek PPN (dikecualikan dari VR-17): pembayaran ke perorangan (honorarium, tenaga, PPPK; dikenai PPh 21), iuran jaminan, pajak/bea, dan tagihan utilitas yang PPN-nya sudah dalam tagihan penyedia.",
+    "kode": [
+      "5.1.02.02.002"
+    ],
+    "uraian_rekening": [
+      "honorarium",
+      "belanja honorarium",
+      "belanja jasa tenaga",
+      "belanja jasa pegawai pemerintah dengan perjanjian kerja",
+      "belanja iuran",
+      "belanja pembayaran pajak",
+      "belanja tagihan",
+      "belanja kawat/faksimili/internet"
+    ]
+  }
 }

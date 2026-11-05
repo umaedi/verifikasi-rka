@@ -36,7 +36,7 @@ export async function PATCH(req: NextRequest, ctx: RouteContext<"/api/temuan/[id
         reviewedAt: status === "OPEN" ? null : new Date(),
       },
     });
-    const semua = await tx.finding.findMany({ where: { documentId: f.documentId }, select: { severity: true, status: true } });
+    const semua = await tx.finding.findMany({ where: { documentId: f.documentId }, select: { ruleId: true, severity: true, status: true } });
     const skor = hitungSkor(semua);
     const masihOpen = semua.some((x) => x.status === "OPEN");
     await tx.document.update({

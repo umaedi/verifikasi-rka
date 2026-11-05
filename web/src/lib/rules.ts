@@ -27,7 +27,7 @@ export const RULES: RuleDef[] = [
   { id: "VR-14", kelompok: "Konsistensi & aritmatika", severity: "E", judul: "Rencana realisasi = total anggaran", cara: "Jumlah 12 bulan dibandingkan dengan total anggaran dan baris Jumlah. Tidak berlaku untuk RKA (tanpa rencana realisasi).", sumber: "Format DPA" },
   { id: "VR-15", kelompok: "Konsistensi & aritmatika", severity: "W", judul: "Tidak ada item duplikat", cara: "Rekening, uraian, spesifikasi, dan nilai yang identik dihitung sebagai duplikat.", sumber: "—" },
   { id: "VR-16", kelompok: "Kewajaran substansi", severity: "W", judul: "Spesifikasi item memadai", cara: "Spesifikasi wajib ada dan tidak sekadar mengulang uraian.", sumber: "Format DPA/RKA" },
-  { id: "VR-17", kelompok: "Kewajaran substansi", severity: "W", judul: "PPN 0% pada jasa pihak ketiga", cara: "Item pada objek jasa pihak ketiga (5.1.02.02) dengan PPN 0% perlu dasar pembebasan.", sumber: "Ketentuan perpajakan" },
+  { id: "VR-17", kelompok: "Kewajaran substansi", severity: "W", judul: "PPN 0% pada jasa pihak ketiga", cara: "SSH belum termasuk PPN, jadi item jasa pihak ketiga (5.1.02.02) dengan PPN 0% perlu dianggarkan PPN-nya bila penyedia PKP, atau dilampiri dasar pembebasan. Rekening yang bukan objek PPN dikecualikan: honorarium & jasa tenaga perorangan, PPPK, iuran jaminan, pajak/bea, tagihan utilitas.", sumber: "Ketentuan perpajakan" },
   { id: "VR-18", kelompok: "Kewajaran substansi", severity: "W", judul: "Uraian item tidak lazim", cara: "Uraian/spesifikasi dicocokkan dengan kamus kata kunci (mis. langganan AI, layanan hiburan).", sumber: "Kamus internal", contoh: "\"Layanan AI ChatGPT Plus\" pada Belanja Jasa Konversi Aplikasi" },
   { id: "VR-19", kelompok: "Kewajaran substansi", severity: "I", judul: "Realisasi menumpuk di satu bulan", cara: "Seluruh anggaran direncanakan di satu bulan padahal pelaksanaan berbulan-bulan. Tidak berlaku untuk RKA.", sumber: "Praktik baik" },
   { id: "VR-20", kelompok: "Kewajaran substansi", severity: "I", judul: "Alokasi tahun-1 = 0 padahal ada riwayat", cara: "Belum dievaluasi: membutuhkan data riwayat anggaran tahun sebelumnya.", sumber: "Format DPA/RKA" },
@@ -37,11 +37,24 @@ export const RULES: RuleDef[] = [
 export const RULE_BY_ID = Object.fromEntries(RULES.map((r) => [r.id, r]));
 
 export const BOBOT = { E: 20, W: 5, I: 1 } as const;
+/** Batas potongan per rule per dokumen; null = tanpa batas. Harus sama dengan tools/verify_dppa.py. */
+export const BATAS = { E: null, W: 15, I: 3 } as const;
 
-/** Skor kepatuhan (PRD §7.6, D19): hanya temuan OPEN/ACCEPT yang dihitung. */
-export function hitungSkor(findings: { severity: "E" | "W" | "I"; status: string }[]): number {
-  const kurang = findings
-    .filter((f) => f.status === "OPEN" || f.status === "ACCEPT")
-    .reduce((s, f) => s + BOBOT[f.severity], 0);
-  return Math.max(0, 100 - kurang);
+/** Skor kepatuhan (PRD §7.6, D19, D24): hanya temuan OPEN/ACCEPT yang dihitung,
+ *  potongan dijumlahkan per rule lalu dibatasi menurut severity. */
+export function hitungSkor(findings: { ruleId: string; severity: "E" | "W" | "I"; status: string }[]): number {
+  const potong = new Map<string, { sev: "E" | "W" | "I"; nilai: number }>();
+  for (const f of findings) {
+    if (f.status !== "OPEN" && f.status !== "ACCEPT") continue;
+    const k = `${f.ruleId}|${f.severity}`;
+    const p = potong.get(k) ?? { sev: f.severity, nilai: 0 };
+    p.nilai += BOBOT[f.severity];
+    potong.set(k, p);
+  }
+  let total = 0;
+  for (const { sev, nilai } of potong.values()) {
+    const batas = BATAS[sev];
+    total += batas === null ? nilai : Math.min(nilai, batas);
+  }
+  return Math.max(0, 100 - total);
 }

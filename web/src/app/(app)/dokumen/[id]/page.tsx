@@ -9,7 +9,7 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { rupiah, STATUS_DOKUMEN, tanggal, waktu } from "@/lib/format";
 import type { Step } from "@/lib/progress";
-import { BOBOT, RULE_BY_ID } from "@/lib/rules";
+import { BATAS, BOBOT, RULE_BY_ID } from "@/lib/rules";
 
 export const metadata = { title: "Hasil verifikasi" };
 
@@ -108,7 +108,7 @@ export default async function DokumenPage({ params }: PageProps<"/dokumen/[id]">
             <Card title="Skor kepatuhan" bodyClass="flex flex-col items-center p-5 text-center">
               <SkorRing skor={doc.skor!} />
               <p className="mt-2 text-xs text-muted">
-                100 − {BOBOT.E}×Error − {BOBOT.W}×Warning − {BOBOT.I}×Info. Temuan yang diabaikan / salah deteksi tidak dihitung.
+                100 − {BOBOT.E}×Error − {BOBOT.W}×Warning (maks. {BATAS.W} per rule) − {BOBOT.I}×Info (maks. {BATAS.I} per rule). Temuan yang diabaikan / salah deteksi tidak dihitung.
               </p>
               <p className="mt-3 text-xs">
                 Ditinjau <b className="text-heading">{ditinjau}</b> dari {findings.length} temuan

@@ -30,8 +30,10 @@ KAMUS = os.path.join(ROOT, "data", "rules", "kamus.json")
 MANIFEST = os.path.join(ROOT, "data", "manifest", "scope.json")
 
 
-# skor kepatuhan selama uji coba (PRD D19, §7.6)
+# skor kepatuhan selama uji coba (PRD D19, D24, §7.6): bobot per temuan, potongan
+# dibatasi per rule per dokumen agar rule per-item tidak menenggelamkan skor (None = tanpa batas)
 BOBOT = {"E": 20, "W": 5, "I": 1}
+BATAS = {"E": None, "W": 15, "I": 3}
 
 
 # ------------------------------------------------------------------ util
@@ -412,6 +414,15 @@ def validate(doc, mst, kamus, tgl_acuan):
     ev["VR-19"] = "dievaluasi" if doc["realisasi"] else tanpa_realisasi
     rek_nama = {r["kode"]: r["uraian"] for r in doc["rekening"]}
     jasa = tuple(kamus.get("objek_jasa_pihak_ketiga", []))
+    bukan_ppn = kamus["ppn_bukan_objek"]
+
+    def objek_ppn(kode):
+        """Jasa pihak ketiga yang merupakan objek PPN (nama rekening diambil dari master)."""
+        if not kode.startswith(jasa) or kode.startswith(tuple(bukan_ppn["kode"])):
+            return False
+        m = mst.rekening(kode)
+        nama = (m["uraian"] if m else rek_nama.get(kode, "")).lower()
+        return not nama.startswith(tuple(bukan_ppn["uraian_rekening"]))
     for it in doc["item"]:
         loc = {"halaman": it["halaman"], "baris": it["uraian"]}
         sp = it.get("spesifikasi")
@@ -421,8 +432,9 @@ def validate(doc, mst, kamus, tgl_acuan):
             T.add("VR-16", "W", "Spesifikasi hanya mengulang uraian; tidak cukup untuk menilai "
                   "kewajaran harga.", loc, it["rekening"], aktual=sp)
         ppn = (it.get("setelah") or {}).get("ppn_persen")
-        if ppn == 0 and it["rekening"].startswith(jasa):
-            T.add("VR-17", "W", "PPN 0% pada belanja jasa pihak ketiga; lampirkan dasar pembebasan.",
+        if ppn == 0 and objek_ppn(it["rekening"]):
+            T.add("VR-17", "W", "PPN 0% pada belanja jasa pihak ketiga, padahal SSH belum termasuk PPN. "
+                  "Anggarkan PPN bila penyedia PKP, atau lampirkan dasar pembebasan.",
                   loc, it["rekening"], aktual="0%", rujukan="Ketentuan perpajakan (PPN)")
         teks = f"{it['uraian']} {sp or ''}".lower()
         hit = [k for k in kamus["uraian_tidak_lazim"]["kata_kunci"] if k in teks]
@@ -447,8 +459,13 @@ def validate(doc, mst, kamus, tgl_acuan):
 
 
 def skor(temuan):
-    aktif = [t for t in temuan if t["status"] in ("OPEN", "ACCEPT")]
-    return max(0, 100 - sum(BOBOT[t["severity"]] for t in aktif))
+    potong = {}
+    for t in temuan:
+        if t["status"] in ("OPEN", "ACCEPT"):
+            k = (t["rule_id"], t["severity"])
+            potong[k] = potong.get(k, 0) + BOBOT[t["severity"]]
+    total = sum(p if BATAS[sev] is None else min(p, BATAS[sev]) for (_, sev), p in potong.items())
+    return max(0, 100 - total)
 
 
 # ------------------------------------------------------------------ CLI
