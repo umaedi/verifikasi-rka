@@ -1,4 +1,4 @@
-import { CircleAlert, Download, Info, TriangleAlert } from "lucide-react";
+import { Download } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DeleteDocumentButton } from "@/components/DeleteDocumentButton";
@@ -114,11 +114,11 @@ export default async function DokumenPage({ params }: PageProps<"/dokumen/[id]">
                 Ditinjau <b className="text-heading">{ditinjau}</b> dari {findings.length} temuan
               </p>
             </Card>
-            <div className="grid gap-6">
+            <div className="grid content-start gap-6">
               <div className="grid gap-4 sm:grid-cols-3">
-                <StatCard tone="danger" icon={<CircleAlert size={20} />} label="Error — wajib diperbaiki" value={doc.jumlahE} />
-                <StatCard tone="warning" icon={<TriangleAlert size={20} />} label="Warning — perlu justifikasi" value={doc.jumlahW} />
-                <StatCard tone="info" icon={<Info size={20} />} label="Info — catatan" value={doc.jumlahI} />
+                <StatCard label="Error — wajib diperbaiki" value={doc.jumlahE} />
+                <StatCard label="Warning — perlu justifikasi" value={doc.jumlahW} />
+                <StatCard label="Info — catatan" value={doc.jumlahI} />
               </div>
               {nonaktif.length > 0 && (
                 <div className="card border-l-4 border-danger p-4">

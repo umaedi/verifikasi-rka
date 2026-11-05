@@ -1,10 +1,12 @@
 @import "tailwindcss";
 
-/* Token mengikuti DESIGN_SYSTEM.md SIAPTUBA (Sneat) agar modul terasa satu keluarga dengan portal. */
+/* Token mengikuti halaman BPKAD di SIAPTUBA (tema Sneat: primary #696cff, kartu KPI
+   gradien hijau toska) agar modul terasa satu keluarga dengan portal. */
 @theme {
   --font-sans: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
-  --color-primary: #1e2a5e;
-  --color-primary-soft: #e7e9f2;
+  --color-primary: #696cff;
+  --color-primary-dark: #5f61e6;
+  --color-primary-soft: #e7e7ff;
   --color-pine: #0f3d2e;
   --color-heading: #233446;
   --color-body: #566a7f;
@@ -55,8 +57,8 @@ h1, h2, h3, h4, h5, h6 {
   cursor: pointer;
 }
 .btn:disabled { opacity: 0.6; cursor: not-allowed; }
-.btn-primary { background: var(--color-primary); color: #fff; box-shadow: 0 2px 4px rgba(30, 42, 94, 0.4); }
-.btn-primary:hover:not(:disabled) { background: #18224c; }
+.btn-primary { background: var(--color-primary); color: #fff; box-shadow: 0 2px 4px rgba(105, 108, 255, 0.4); }
+.btn-primary:hover:not(:disabled) { background: var(--color-primary-dark); }
 .btn-outline { border: 1px solid var(--color-line); color: var(--color-body); background: #fff; }
 .btn-outline:hover:not(:disabled) { border-color: var(--color-primary); color: var(--color-primary); }
 .btn-sm { padding: 0.25rem 0.75rem; font-size: 0.8125rem; }
@@ -69,7 +71,7 @@ h1, h2, h3, h4, h5, h6 {
   background: #fff;
   color: var(--color-heading);
 }
-.input:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0.25rem 0.05rem rgba(30, 42, 94, 0.1); }
+.input:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0.25rem 0.05rem rgba(105, 108, 255, 0.1); }
 
 .label { display: block; font-size: 0.75rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.02em; color: var(--color-heading); margin-bottom: 0.25rem; }
 
@@ -77,3 +79,34 @@ h1, h2, h3, h4, h5, h6 {
 .tbl th { text-align: left; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--color-heading); font-weight: 600; padding: 0.75rem 1rem; border-bottom: 1px solid var(--color-line); white-space: nowrap; }
 .tbl td { padding: 0.75rem 1rem; border-bottom: 1px solid #eceef1; vertical-align: top; }
 .tbl tbody tr:hover { background: #fafbfc; }
+
+/* Kartu KPI: sama dengan .gradient-card di SIAPTUBA resources/views/bpkad/akuntansi/index.blade.php */
+.gradient-card {
+  background: linear-gradient(135deg, #0e6251 0%, #16a085 50%, #48c9b0 100%);
+  color: #fff;
+  position: relative;
+  overflow: hidden;
+  border-radius: 10px;
+  box-shadow: 0 2px 6px 0 rgba(67, 89, 113, 0.12);
+}
+.gradient-card::before {
+  content: "";
+  position: absolute;
+  top: -35px;
+  right: -20px;
+  width: 110px;
+  height: 110px;
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 50%;
+}
+.gradient-card::after {
+  content: "";
+  position: absolute;
+  bottom: -25px;
+  right: 25px;
+  width: 65px;
+  height: 65px;
+  background: rgba(255, 255, 255, 0.05);
+  border-radius: 50%;
+}
+.gradient-card > * { position: relative; z-index: 2; }

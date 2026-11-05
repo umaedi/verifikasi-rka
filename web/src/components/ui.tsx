@@ -55,34 +55,29 @@ export function PageHeader({ title, subtitle, action, crumbs }: {
   return (
     <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
       <div>
-        {crumbs && <div className="mb-1 text-xs text-muted">{crumbs}</div>}
-        <h1 className="text-2xl font-bold">{title}</h1>
-        {subtitle && <p className="mt-1 text-body">{subtitle}</p>}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="rounded bg-primary-soft px-2 py-1 text-xs font-semibold text-primary">BPKAD Kab. Tulang Bawang</span>
+          <span className="text-xs text-muted">{crumbs ?? "Verifikasi RKA / DPA"}</span>
+        </div>
+        <h1 className="mt-2 mb-1 text-[1.375rem] font-bold">{title}</h1>
+        {subtitle && <div className="text-[0.8125rem] text-muted">{subtitle}</div>}
       </div>
       {action}
     </div>
   );
 }
 
-export function StatCard({ icon, label, value, tone = "primary", hint }: {
-  icon: ReactNode;
+/** Kartu KPI bergradien seperti halaman BPKAD SIAPTUBA: label kecil + angka. */
+export function StatCard({ label, value, hint }: {
   label: string;
   value: ReactNode;
-  tone?: Tone;
   hint?: ReactNode;
 }) {
-  const border = {
-    primary: "border-primary", secondary: "border-muted", success: "border-success",
-    warning: "border-warning", danger: "border-danger", info: "border-info",
-  }[tone];
   return (
-    <div className={`card border-b-2 ${border} p-5`}>
-      <div className="mb-2 flex items-center gap-3">
-        <span className={`flex h-10 w-10 items-center justify-center rounded-md ${BADGE[tone]}`}>{icon}</span>
-        <span className="text-2xl font-semibold text-heading">{value}</span>
-      </div>
-      <p className="text-body">{label}</p>
-      {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
+    <div className="gradient-card px-4 py-3">
+      <p className="mb-0.5 text-[0.8rem] font-medium opacity-90">{label}</p>
+      <p className="text-[1.35rem] leading-tight font-bold">{value}</p>
+      {hint && <p className="mt-0.5 text-xs opacity-80">{hint}</p>}
     </div>
   );
 }

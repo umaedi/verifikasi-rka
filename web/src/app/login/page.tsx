@@ -1,4 +1,4 @@
-import { ShieldCheck } from "lucide-react";
+import Image from "next/image";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { devLoginEnabled } from "@/lib/env";
@@ -16,12 +16,10 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
     <main className="flex min-h-screen items-center justify-center p-6">
       <div className="card w-full max-w-md p-8">
         <div className="mb-6 flex items-center gap-3">
-          <span className="flex h-12 w-12 items-center justify-center rounded-lg bg-primary text-white">
-            <ShieldCheck size={26} />
-          </span>
+          <Image src="/logo-tuba.png" alt="Logo Tulang Bawang" width={36} height={49} priority />
           <div>
             <h1 className="text-xl font-bold">Verifikasi RKA</h1>
-            <p className="text-xs text-muted">Pemerintah Kabupaten Tulang Bawang</p>
+            <p className="text-xs text-muted">BPKAD Kabupaten Tulang Bawang</p>
           </div>
         </div>
         <p className="mb-6">

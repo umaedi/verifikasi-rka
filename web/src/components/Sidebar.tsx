@@ -1,8 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpenCheck, Database, FileUp, LayoutDashboard, ShieldCheck, Users } from "lucide-react";
+import { BookOpenCheck, Database, FileUp, LayoutDashboard, Users } from "lucide-react";
 
 const MENU = [
   { header: "Verifikasi" },
@@ -23,13 +24,11 @@ export function Sidebar({ isAdmin }: { isAdmin: boolean }) {
 
   return (
     <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col bg-white shadow-[0_0.125rem_0.375rem_0_rgba(161,172,184,0.12)] lg:flex">
-      <Link href="/" className="flex h-[78px] items-center gap-3 px-6">
-        <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary text-white">
-          <ShieldCheck size={22} />
-        </span>
+      <Link href="/" className="flex h-[78px] items-center gap-2.5 px-6">
+        <Image src="/logo-tuba.png" alt="Logo Tulang Bawang" width={25} height={34} priority />
         <span className="flex flex-col">
-          <span className="text-[0.95rem] font-bold leading-tight text-heading">VERIFIKASI RKA</span>
-          <span className="text-[0.68rem] tracking-wide text-muted">DPPA / RKA-SKPD · BPKAD</span>
+          <span className="text-[1.05rem] leading-tight font-bold tracking-tight text-heading">VERIFIKASI RKA</span>
+          <span className="text-[0.68rem] tracking-wide text-muted">BPKAD Kab. Tulang Bawang</span>
         </span>
       </Link>
       <nav className="flex-1 overflow-y-auto px-3 pb-6">

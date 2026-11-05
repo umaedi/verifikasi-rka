@@ -28,3 +28,4 @@ storage/
 # Korpus uji dokumen anggaran (data SKPD, tidak disimpan di git)
 rka/
 dpa/
+!web/public/*.png
