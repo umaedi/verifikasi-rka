@@ -74,6 +74,11 @@ def main():
     cek("tanpa temuan aritmatika", not any(t["rule_id"] in ("VR-11", "VR-12", "VR-13", "VR-14")
                                            for t in base))
 
+    # kode lintas urusan X.XX (program penunjang) dicocokkan ke kode konkret dokumen
+    cek("wildcard sub kegiatan X.XX", (mst.subkegiatan("2.16.01.2.01.0001") or {})["kode"] == "X.XX.01.2.01.0001")
+    cek("wildcard hierarki X.XX", (mst.hierarki("2.16.01") or {})["kode"] == "X.XX.01")
+    cek("kode persis tetap diutamakan", mst.subkegiatan("2.16.03.2.02.0025")["kode"] == "2.16.03.2.02.0025")
+
     # 3. mutasi
     kunci = {(t["rule_id"], t["pesan"]) for t in base}
 

@@ -308,11 +308,24 @@ class Master:
         nama = f"Kepmendagri {d['nomor']}" if d else versi
         return f"{nama}, hal. {halaman}" if halaman else nama
 
+    @staticmethod
+    def wildcard(kode):
+        """Kode lintas urusan di Kepmendagri ditulis X.XX (mis. program penunjang
+        X.XX.01); dokumen memakai kode urusan & bidang konkret (2.16.01)."""
+        seg = kode.split(".")
+        return "X.XX." + ".".join(seg[2:]) if len(seg) >= 3 else None
+
+    def _kode(self, tabel, kode):
+        row = self.q1(f"SELECT * FROM {tabel} WHERE kode=?", (kode,))
+        if row is None and self.wildcard(kode):
+            row = self.q1(f"SELECT * FROM {tabel} WHERE kode=?", (self.wildcard(kode),))
+        return row
+
     def subkegiatan(self, kode):
-        return self.q1("SELECT * FROM master_subkegiatan WHERE kode=?", (kode,))
+        return self._kode("master_subkegiatan", kode)
 
     def hierarki(self, kode):
-        return self.q1("SELECT * FROM master_hierarki WHERE kode=?", (kode,))
+        return self._kode("master_hierarki", kode)
 
     def pengganti(self, row):
         """kode_pengganti master bila ada; selain itu sub kegiatan aktif pada kegiatan
@@ -508,7 +521,7 @@ def validate(doc, mst, kamus, tgl_acuan):
               sk_kode, diharapkan=row["indikator"], aktual=kel,
               rujukan=mst.ref(row["sumber_dokumen"], row["sumber_halaman"]), master=row)
     if row is not None and st_acuan == "nonaktif" and kel:
-        lain = [x for x in mst.cari_indikator(kel) if x["kode"] != sk_kode]
+        lain = [x for x in mst.cari_indikator(kel) if x["kode"] not in (sk_kode, row["kode"])]
         if lain:
             T.add("VR-08", "W", "Indikator keluaran identik dengan sub kegiatan aktif "
                   f"{', '.join(x['kode'] for x in lain)}; indikasi kode seharusnya diganti.",
