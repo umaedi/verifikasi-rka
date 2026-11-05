@@ -34,7 +34,7 @@ def cek(nama, kondisi, detail=""):
 
 
 def main():
-    doc = v.extract(SAMPEL)
+    doc = v.extract(SAMPEL, "DPA", 2026)
     with open(v.KAMUS, encoding="utf-8") as f:
         kamus = json.load(f)
     if "--pg" in sys.argv:
@@ -73,6 +73,15 @@ def main():
                                             if t["rule_id"] == "VR-16"))
     cek("tanpa temuan aritmatika", not any(t["rule_id"] in ("VR-11", "VR-12", "VR-13", "VR-14")
                                            for t in base))
+
+    # jenis & tahun anggaran pilihan pengguna divalidasi, bukan diekstrak setengah
+    for jenis, tahun, nama in (("RKA", 2026, "jenis salah"), ("DPA", 2025, "tahun salah")):
+        try:
+            v.extract(SAMPEL, jenis, tahun)
+            cek(f"{nama} ditolak", False, "tidak ada EkstraksiError")
+        except v.EkstraksiError:
+            cek(f"{nama} ditolak", True)
+    cek("ekstraksi sampel konsisten", doc["masalah"] == [], doc["masalah"])
 
     # kode lintas urusan X.XX (program penunjang) dicocokkan ke kode konkret dokumen
     cek("wildcard sub kegiatan X.XX", (mst.subkegiatan("2.16.01.2.01.0001") or {})["kode"] == "X.XX.01.2.01.0001")

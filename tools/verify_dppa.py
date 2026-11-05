@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """
-Prototipe verifikasi DPPA/RKA hasil SIPD (PDF digital) terhadap master Sprint 0.
+Verifikasi DPA/DPPA/RKA hasil SIPD (PDF digital) terhadap master Kepmendagri.
 
-Tahapan (PRD §5): pra-cek -> ekstraksi -> normalisasi -> validasi rule VR-01..VR-21.
+Tahapan (PRD §5): pra-cek -> ekstraksi (tools/ekstraksi_sipd.py, profil sesuai jenis
+dokumen pilihan pengguna) -> validasi rule VR-01..VR-21.
 
 Pemakaian:
-    python3 tools/verify_dppa.py "5.16 Koordinasi ... Terintegrasi.pdf"
-    python3 tools/verify_dppa.py dok.pdf --tanggal-acuan 2026-11-04 --out data/hasil
+    python3 tools/verify_dppa.py "5.16 Koordinasi ... Terintegrasi.pdf" --jenis DPA --tahun 2026
+    python3 tools/verify_dppa.py rka.pdf --jenis RKA --tahun 2026 --tanggal-acuan 2026-11-04
 
 Keluaran di <out>/<nama-file>/: ekstraksi.json, temuan.json, temuan.csv
 """
@@ -20,7 +21,7 @@ import sqlite3
 import sys
 from datetime import date
 
-import pdfplumber
+from ekstraksi_sipd import BULAN, LEVEL_IND, PROFIL, EkstraksiError, extract, rupiah  # noqa: F401
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MASTER_DB = os.path.join(ROOT, "data", "master", "master.sqlite")
@@ -28,250 +29,24 @@ LAMPIRAN_DB = os.path.join(ROOT, "data", "master", "lampiran.sqlite")
 KAMUS = os.path.join(ROOT, "data", "rules", "kamus.json")
 MANIFEST = os.path.join(ROOT, "data", "manifest", "scope.json")
 
-BULAN = ["januari", "februari", "maret", "april", "mei", "juni", "juli", "agustus",
-         "september", "oktober", "november", "desember"]
-REK_RE = re.compile(r"^\d(?:\.\d{1,5}){0,5}$")
-RP_RE = re.compile(r"^-?\(?Rp-?[\d.]+(?:,\d+)?\)?$")
-LEVEL_IND = ("capaian", "masukan", "keluaran", "hasil")
 
 # skor kepatuhan selama uji coba (PRD D19, §7.6)
 BOBOT = {"E": 20, "W": 5, "I": 1}
 
 
 # ------------------------------------------------------------------ util
-def rupiah(s):
-    """'Rp27.300.000,00' -> 27300000 (integer rupiah, PRD §8)."""
-    if s is None:
-        return None
-    neg = s.strip().startswith("-") or s.strip().startswith("(")
-    num = re.sub(r"[^\d,]", "", s)
-    if not num:
-        return None
-    whole, _, sen = num.partition(",")
-    val = int(whole or 0) + (1 if sen and int(sen) >= 50 else 0)
-    return -val if neg else val
-
-
-def angka(s):
-    """Angka volume gaya Indonesia: '1.000' -> 1000, '0,5' -> 0.5."""
-    s = s.replace(".", "").replace(",", ".")
-    try:
-        return float(s)
-    except ValueError:
-        return None
-
-
 def norm(t):
     return re.sub(r"[^a-z0-9]+", " ", (t or "").lower()).strip()
 
 
+def sama(a, b):
+    """Nomenklatur/indikator sama setelah normalisasi, tanpa memedulikan spasi: teks master
+    hasil ekstraksi Kepmendagri kadang memuat kata terpotong (mis. "Semest eran")."""
+    return norm(a).replace(" ", "") == norm(b).replace(" ", "")
+
+
 def fmt_rp(v):
     return "Rp" + f"{v:,}".replace(",", ".") if v is not None else "-"
-
-
-def parse_tanggal(teks):
-    m = re.search(r"tanggal\s+(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})", teks, re.I)
-    if not m or m.group(2).lower() not in BULAN:
-        return None
-    return date(int(m.group(3)), BULAN.index(m.group(2).lower()) + 1, int(m.group(1)))
-
-
-def lines_of(page, tol=2.0):
-    """Kelompokkan kata per baris visual: [{'top', 'words', 'text'}]."""
-    words = sorted(page.extract_words(), key=lambda w: (w["top"], w["x0"]))
-    out = []
-    for w in words:
-        if out and abs(w["top"] - out[-1]["top"]) <= tol:
-            out[-1]["words"].append(w)
-        else:
-            out.append({"top": w["top"], "words": [w]})
-    for ln in out:
-        ln["words"].sort(key=lambda w: w["x0"])
-        ln["text"] = " ".join(w["text"] for w in ln["words"])
-    return out
-
-
-def zone_text(words, lo, hi):
-    return " ".join(w["text"] for w in words if lo <= (w["x0"] + w["x1"]) / 2 < hi).strip()
-
-
-# ------------------------------------------------------------------ ekstraksi
-def extract(pdf_path):
-    doc = {"file": os.path.basename(pdf_path), "header": {}, "indikator": [],
-           "rekening": [], "item": [], "sumber_dana_rincian": [], "total": {},
-           "realisasi": {}, "tanggal": None, "halaman": 0, "text_layer": True}
-    with pdfplumber.open(pdf_path) as pdf:
-        doc["halaman"] = len(pdf.pages)
-        pages = [(i + 1, p, lines_of(p)) for i, p in enumerate(pdf.pages)]
-        if sum(len(p.chars) for _, p, _ in pages) < 100:
-            doc["text_layer"] = False
-            return doc
-        full = "\n".join(ln["text"] for _, _, lns in pages for ln in lns)
-        doc["judul"] = " ".join(ln["text"] for ln in pages[0][2][:4])
-        doc["tanggal"] = parse_tanggal(full)
-        extract_header(pages, doc)
-        extract_indikator(pages, doc)
-        extract_belanja(pages, doc)
-        extract_realisasi(pages, doc)
-    return doc
-
-
-def extract_header(pages, doc):
-    keys = ["Nomor DPPA", "Nomor DPA", "Nomor RKA", "Urusan Pemerintahan", "Bidang Urusan",
-            "Program", "Kegiatan", "Organisasi", "Unit", "Alokasi Tahun -1", "Alokasi Tahun",
-            "Alokasi Tahun + 1", "Sub Kegiatan", "Sumber Pendanaan", "Lokasi",
-            "Keluaran Sub Kegiatan", "Waktu Pelaksanaan", "Keterangan"]
-    h = doc["header"]
-    last = None
-    for pno, _, lns in pages:
-        for ln in lns:
-            m = re.match(r"^(.+?)\s:\s?(.*)$", ln["text"])
-            if m and m.group(1).strip() in keys:
-                last = m.group(1).strip()
-                h[last] = {"nilai": m.group(2).strip(), "halaman": pno}
-            elif last == "Keluaran Sub Kegiatan" and ln["words"][0]["x0"] > 150 \
-                    and not re.match(r"^\S+\s:", ln["text"]):
-                h[last]["nilai"] += " " + ln["text"]
-            else:
-                last = None
-    for k in ("Urusan Pemerintahan", "Bidang Urusan", "Program", "Kegiatan",
-              "Organisasi", "Unit", "Sub Kegiatan"):
-        if k in h:
-            m = re.match(r"^([\dX.]+)\s+-\s+(.*)$", h[k]["nilai"])
-            if m:
-                h[k]["kode"], h[k]["uraian"] = m.group(1), m.group(2).strip()
-    for k in ("Alokasi Tahun -1", "Alokasi Tahun", "Alokasi Tahun + 1"):
-        if k in h:
-            h[k]["rupiah"] = rupiah(h[k]["nilai"])
-
-
-def extract_indikator(pages, doc):
-    """Tabel indikator kegiatan: label | TU sebelum | target sebelum | TU setelah | target setelah."""
-    for pno, _, lns in pages:
-        hdr = next((ln for ln in lns if ln["text"].startswith("Tolak Ukur Kerja")), None)
-        if not hdr:
-            continue
-        tolak = [w["x0"] for w in hdr["words"] if w["text"] == "Tolak"]
-        target = [w["x0"] for w in hdr["words"] if w["text"] == "Target"]
-        if len(tolak) < 2 or not target:
-            continue
-        # judul "Tolak Ukur Kerja" ditulis di tengah kolom, jadi batas kolom diambil
-        # dari awal teks isian; sisi "setelah" = cermin sisi "sebelum" + offset tetap
-        off = tolak[1] - tolak[0]
-        isi = [w["x0"] for ln in lns if ln["top"] > hdr["top"]
-               for w in ln["words"] if 75 < w["x0"] < tolak[0]]
-        b1 = (min(isi) if isi else 80) - 3
-        b2 = target[0] - 6
-        b = [0, b1, b2, b1 + off, b2 + off, 2000]
-        rows, cur = [], None
-        for ln in lns:
-            if ln["top"] <= hdr["top"]:
-                continue
-            if re.match(r"^(Sub Kegiatan|Keterangan|Rincian Perhitungan)\b", ln["text"]):
-                break
-            cells = [zone_text(ln["words"], b[i], b[i + 1]) for i in range(5)]
-            if cells[2]:  # baris yang memuat target = awal baris tabel
-                cur = {"label": cells[0], "tu_sebelum": cells[1], "target_sebelum": cells[2],
-                       "tu_setelah": cells[3], "target_setelah": cells[4], "halaman": pno}
-                rows.append(cur)
-            elif cur:
-                for key, c in zip(["label", "tu_sebelum", None, "tu_setelah", None], cells):
-                    if key and c:
-                        cur[key] = (cur[key] + " " + c).strip()
-        for r in rows:
-            r["level"] = next((lv for lv in LEVEL_IND if lv in r["label"].lower()), r["label"])
-        if rows:
-            doc["indikator"] = rows
-            return
-
-
-def extract_belanja(pages, doc):
-    cols = None
-    pending_item, last_group = None, None
-    for pno, _, lns in pages:
-        for ln in lns:
-            t = ln["text"]
-            if t.startswith("Koefisien"):
-                hx = [((w["x0"] + w["x1"]) / 2, w["text"]) for w in ln["words"]
-                      if w["text"] in ("Koefisien", "Satuan", "Harga", "PPN", "Jumlah")]
-                names = ["koef", "satuan", "harga", "ppn", "jumlah"]
-                cols = {f"{n}_{s}": hx[i + 5 * j][0]
-                        for j, s in enumerate(("sebelum", "setelah")) for i, n in enumerate(names)}
-                bert = [w for l2 in lns for w in l2["words"] if w["text"] == "Bertambah"]
-                cols["selisih"] = (bert[0]["x0"] + bert[0]["x1"]) / 2 if bert else 950
-                # zona angka dimulai di tepi kiri judul "Koefisien" pertama
-                cols["_num_lo"] = next(w["x0"] for w in ln["words"] if w["text"] == "Koefisien") - 5
-                continue
-            if cols is None:
-                continue
-            if t.startswith("Jumlah Anggaran Sub Kegiatan"):
-                vals = [w for w in ln["words"] if RP_RE.match(w["text"])]
-                if vals:
-                    doc["total"]["sub_kegiatan_sebelum"] = rupiah(vals[0]["text"])
-                    doc["total"]["sub_kegiatan_setelah"] = rupiah(vals[-1]["text"])
-                    doc["total"]["halaman"] = pno
-                cols = None
-                continue
-            uraian = zone_text(ln["words"], 115, cols["_num_lo"])
-            nums = {}
-            for w in ln["words"]:
-                c = (w["x0"] + w["x1"]) / 2
-                if c < cols["_num_lo"]:
-                    continue
-                key = min((k for k in cols if not k.startswith("_")), key=lambda k: abs(cols[k] - c))
-                nums[key] = (nums.get(key, "") + " " + w["text"]).strip()
-            first = ln["words"][0]
-            pos = {"halaman": pno, "top": round(ln["top"], 1)}
-
-            if REK_RE.match(first["text"]) and first["x0"] < 100:
-                doc["rekening"].append({
-                    "kode": first["text"], "uraian": uraian, **pos,
-                    "sebelum": rupiah(nums.get("jumlah_sebelum")),
-                    "setelah": rupiah(nums.get("jumlah_setelah")),
-                    "selisih": rupiah(nums.get("selisih"))})
-                last_group = None
-            elif t.startswith("[ # ]") or t.startswith("[ - ]"):
-                last_group = {"jenis": t[:5], "uraian": t[5:].split(" Rp")[0].strip(), **pos}
-            elif t.startswith("Sumber Dana:"):
-                sd = t.split(":", 1)[1].strip()
-                doc["sumber_dana_rincian"].append({"nilai": sd, **pos})
-            elif t.startswith("Spesifikasi:") and doc["item"]:
-                doc["item"][-1]["spesifikasi"] = t.split(":", 1)[1].strip()
-            elif "koef_sebelum" in nums or "koef_setelah" in nums:
-                it = {"uraian": pending_item["uraian"] if pending_item else "",
-                      "halaman": pno, "top": pending_item["top"] if pending_item else pos["top"],
-                      "rekening": doc["rekening"][-1]["kode"] if doc["rekening"] else "",
-                      "spesifikasi": None}
-                for s in ("sebelum", "setelah"):
-                    koef = nums.get(f"koef_{s}", "")
-                    vol = None
-                    if koef:
-                        vol = 1.0
-                        for n in re.findall(r"\d[\d.,]*", koef):
-                            vol *= angka(n) or 0
-                    ppn = nums.get(f"ppn_{s}", "")
-                    it[s] = {"koefisien": koef, "volume": vol,
-                             "satuan": nums.get(f"satuan_{s}", ""),
-                             "harga": rupiah(nums.get(f"harga_{s}")),
-                             "ppn_persen": float(ppn.rstrip("%").replace(",", ".")) if ppn else None,
-                             "jumlah": rupiah(nums.get(f"jumlah_{s}"))}
-                it["selisih"] = rupiah(nums.get("selisih"))
-                doc["item"].append(it)
-                pending_item = None
-            elif uraian and not nums:
-                pending_item = {"uraian": uraian, **pos}
-
-
-def extract_realisasi(pages, doc):
-    for pno, _, lns in pages:
-        for ln in lns:
-            m = re.match(r"^(%s)\s+(-?Rp[\d.,]+)" % "|".join(b.capitalize() for b in BULAN),
-                         ln["text"])
-            if m:
-                doc["realisasi"][m.group(1).lower()] = rupiah(m.group(2))
-                doc["realisasi_halaman"] = pno
-            elif doc["realisasi"] and re.match(r"^Jumlah\s+Rp", ln["text"]):
-                doc["total"]["realisasi_jumlah"] = rupiah(ln["text"].split()[1])
 
 
 # ------------------------------------------------------------------ master
@@ -337,13 +112,13 @@ class Master:
         keg = ".".join(row["kode"].split(".")[:5])
         for r in self.q("SELECT * FROM master_subkegiatan WHERE kode LIKE ? AND status='aktif'",
                         (keg + ".%",)):
-            if row["indikator"] and norm(r["indikator"]) == norm(row["indikator"]):
+            if row["indikator"] and sama(r["indikator"], row["indikator"]):
                 return r
         return None
 
     def cari_indikator(self, teks):
         return [r for r in self.q("SELECT * FROM master_subkegiatan WHERE status='aktif'")
-                if norm(r["indikator"]) == norm(teks)]
+                if sama(r["indikator"], teks)]
 
     def rekening(self, kode):
         return self.q1("SELECT * FROM master_rekening WHERE kode=?", (kode,))
@@ -398,7 +173,8 @@ def validate(doc, mst, kamus, tgl_acuan):
     row = mst.subkegiatan(sk_kode) if sk_kode else None
 
     # VR-01 / VR-02 / VR-21 / VR-03
-    ev.update({k: "dievaluasi" for k in ("VR-01", "VR-02", "VR-03", "VR-21")})
+    ev.update({k: "dievaluasi" for k in ("VR-01", "VR-02", "VR-03")})
+    ev["VR-21"] = "dievaluasi" if tgl_dok else "tidak dievaluasi: tanggal dokumen tidak tercantum"
     st_acuan = status_pada(row, tgl_acuan)
     st_dok = status_pada(row, tgl_dok) if tgl_dok else None
     if row is None:
@@ -426,7 +202,7 @@ def validate(doc, mst, kamus, tgl_acuan):
             T.add("VR-21", "E", "Dokumen disusun setelah penonaktifan berlaku tetapi masih memakai "
                   "kode lama.", loc_sk, sk_kode, diharapkan=f"tanggal < {row['berlaku_sampai']}",
                   aktual=str(tgl_dok), rujukan="Diktum KEEMPAT/KEENAM", master=row)
-    if row is not None and norm(row["uraian"]) != norm(sk_uraian):
+    if row is not None and not sama(row["uraian"], sk_uraian):
         T.add("VR-03", "E", "Nomenklatur sub kegiatan berbeda dengan master.", loc_sk, sk_kode,
               diharapkan=row["uraian"], aktual=sk_uraian,
               rujukan=mst.ref(row["sumber_dokumen"], row["sumber_halaman"]), master=row)
@@ -448,7 +224,7 @@ def validate(doc, mst, kamus, tgl_acuan):
         if hr is None or hr["status"] != "aktif":
             T.add("VR-04", "E", f"Kode {label.lower()} tidak aktif/tidak ada di master.", loc, kode,
                   aktual=kode, master=hr)
-        elif norm(hr["uraian"]) != norm(f.get("uraian")):
+        elif not sama(hr["uraian"], f.get("uraian")):
             T.add("VR-04", "E", f"Nomenklatur {label.lower()} berbeda dengan master.", loc, kode,
                   diharapkan=hr["uraian"], aktual=f.get("uraian"),
                   rujukan=mst.ref(hr["sumber_dokumen"], hr["sumber_halaman"]), master=hr)
@@ -515,7 +291,7 @@ def validate(doc, mst, kamus, tgl_acuan):
     # VR-08 / VR-09 / VR-10 indikator
     ev.update({"VR-08": "dievaluasi", "VR-09": "dievaluasi", "VR-10": "dievaluasi"})
     kel = h.get("Keluaran Sub Kegiatan", {}).get("nilai", "")
-    if row is not None and kel and norm(kel) != norm(row["indikator"]):
+    if row is not None and kel and not sama(kel, row["indikator"]):
         T.add("VR-08", "W", "Keluaran sub kegiatan berbeda dengan indikator master.",
               {"halaman": h["Keluaran Sub Kegiatan"]["halaman"], "baris": "Keluaran Sub Kegiatan"},
               sk_kode, diharapkan=row["indikator"], aktual=kel,
@@ -604,7 +380,9 @@ def validate(doc, mst, kamus, tgl_acuan):
                   diharapkan=fmt_rp(b - a), aktual=fmt_rp(it["selisih"]))
 
     # VR-14 rencana realisasi bulanan
-    ev["VR-14"] = "dievaluasi" if doc["realisasi"] else "tidak ada tabel realisasi"
+    tanpa_realisasi = ("tidak berlaku: RKA tidak memuat rencana realisasi" if doc.get("jenis") == "RKA"
+                       else "tidak dievaluasi: tabel rencana realisasi tidak ditemukan")
+    ev["VR-14"] = "dievaluasi" if doc["realisasi"] else tanpa_realisasi
     if doc["realisasi"]:
         tot = sum(doc["realisasi"].values())
         acuan = doc["total"].get("sub_kegiatan_setelah", alok)
@@ -622,14 +400,16 @@ def validate(doc, mst, kamus, tgl_acuan):
     ev["VR-15"] = "dievaluasi"
     seen = {}
     for it in doc["item"]:
-        key = (it["rekening"], norm(it["uraian"]), json.dumps(it.get("setelah"), sort_keys=True))
+        key = (it["rekening"], norm(it["uraian"]), norm(it.get("spesifikasi")),
+               json.dumps(it.get("setelah"), sort_keys=True))
         if key in seen:
-            T.add("VR-15", "W", "Item duplikat (rekening, uraian, dan nilai identik).",
+            T.add("VR-15", "W", "Item duplikat (rekening, uraian, spesifikasi, dan nilai identik).",
                   {"halaman": it["halaman"], "baris": it["uraian"]}, it["rekening"])
         seen[key] = it
 
     # VR-16 .. VR-19 kewajaran
-    ev.update({k: "dievaluasi" for k in ("VR-16", "VR-17", "VR-18", "VR-19")})
+    ev.update({k: "dievaluasi" for k in ("VR-16", "VR-17", "VR-18")})
+    ev["VR-19"] = "dievaluasi" if doc["realisasi"] else tanpa_realisasi
     rek_nama = {r["kode"]: r["uraian"] for r in doc["rekening"]}
     jasa = tuple(kamus.get("objek_jasa_pihak_ketiga", []))
     for it in doc["item"]:
@@ -675,13 +455,15 @@ def skor(temuan):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("pdf")
+    ap.add_argument("--jenis", required=True, choices=sorted(PROFIL), help="profil dokumen")
+    ap.add_argument("--tahun", type=int, required=True, help="tahun anggaran")
     ap.add_argument("--tanggal-acuan", default=date.today().isoformat(),
                     help="tanggal status master yang dipakai (default: hari ini)")
     ap.add_argument("--out", default=os.path.join(ROOT, "data", "hasil"))
     args = ap.parse_args()
 
     tgl = date.fromisoformat(args.tanggal_acuan)
-    doc = extract(args.pdf)
+    doc = extract(args.pdf, args.jenis, args.tahun)
     if not doc["text_layer"]:
         print("PDF tidak memiliki text layer (scan): status EXTRACTED_NEEDS_REVIEW, "
               "akurasi ekstraksi tidak dijamin.")

@@ -116,12 +116,15 @@ def process(conn, doc, upload_dir, mst, kamus):
 
     # 2. ekstraksi
     job.step("ekstraksi", "running")
-    ex = v.extract(path)
+    ex = v.extract(path, doc["jenis"], doc["tahun_anggaran"])
     h = ex["header"]
     sk = h.get("Sub Kegiatan", {})
-    job.step("ekstraksi", "done",
-             f"{len(h)} isian header, {len(ex['indikator'])} indikator, {len(ex['rekening'])} rekening, "
-             f"{len(ex['item'])} item belanja, {len(ex['realisasi'])} bulan realisasi")
+    ringkas = (f"profil {ex['profil']}: {len(h)} isian header, {len(ex['indikator'])} indikator, "
+               f"{len(ex['rekening'])} rekening, {len(ex['item'])} item belanja"
+               + (f", {len(ex['realisasi'])} bulan realisasi" if ex["realisasi"] else ""))
+    # pemeriksaan konsistensi hasil ekstraksi; fallback AI (nawasena) menyusul
+    konsisten = "konsisten" if not ex["masalah"] else "PERLU DICEK: " + "; ".join(ex["masalah"][:3])
+    job.step("ekstraksi", "done", f"{ringkas}. Hasil {konsisten}")
     job.set(status="EXTRACTED", halaman=n_hal, tanggal_dokumen=ex["tanggal"],
             skpd=h.get("Organisasi", {}).get("uraian"),
             sub_kegiatan_kode=sk.get("kode"), sub_kegiatan_uraian=sk.get("uraian"),
@@ -185,12 +188,15 @@ def run(once):
             process(conn, doc, upload_dir, mst, kamus)
             print(f"[worker] selesai {doc['id']} dalam {time.time() - t0:.1f} dtk", flush=True)
         except Exception as e:  # dicatat ke dokumen; worker lanjut ke antrean berikutnya
-            traceback.print_exc()
+            # EkstraksiError berisi pesan untuk pengguna; error lain dicatat lengkap di log
+            pesan = str(e) if isinstance(e, v.EkstraksiError) else f"{type(e).__name__}: {e}"
+            if not isinstance(e, v.EkstraksiError):
+                traceback.print_exc()
             job = Job(conn, doc)
             running = next((s["kode"] for s in job.progress if s["status"] == "running"), None)
             if running:
-                job.step(running, "failed", f"{type(e).__name__}: {e}")
-            job.set(status="FAILED", locked_at=None, error_message=f"{type(e).__name__}: {e}",
+                job.step(running, "failed", pesan)
+            job.set(status="FAILED", locked_at=None, error_message=pesan,
                     processed_at=datetime.now(timezone.utc))
     conn.close()
     mst.close()

@@ -27,7 +27,8 @@ SIAPTUBA ──kartu eksternal + SSO──► web/      Next.js 16 + Prisma 7 (U
 |------|-----|
 | `web/` | Aplikasi Next.js: halaman Beranda, Unggah, Hasil verifikasi, Cara Kerja, Master Data, Pengguna; skema DB `web/prisma/schema.prisma` |
 | `worker/worker.py` | Worker antrean (tabel `documents`, `FOR UPDATE SKIP LOCKED`), memperbarui progres per langkah |
-| `tools/verify_dppa.py` | Mesin ekstraksi + rule VR-01..VR-21 (master SQLite atau PostgreSQL) |
+| `tools/ekstraksi_sipd.py` | Ekstraksi cetakan SIPD berbasis sel tabel; profil `DPA` / `RKA` sesuai pilihan pengguna, pemeriksaan konsistensi hasil |
+| `tools/verify_dppa.py` | Rule VR-01..VR-21 atas hasil ekstraksi (master SQLite atau PostgreSQL) |
 | `tools/import_master_pg.py` | Memuat `data/master/*.sqlite` ke PostgreSQL |
 | `tools/extract_*.py`, `tools/consolidate*.py`, `tools/build_review_packets.py` | Pipeline master dari PDF Kepmendagri |
 | `data/manifest/scope.json` | Rentang halaman tiap bagian lampiran per dokumen, sifat snapshot/diff |
@@ -92,6 +93,7 @@ python3 tools/build_review_packets.py
 
 ```sh
 python3 tools/test_verify_dppa.py                  # mesin, master SQLite (butuh PDF sampel)
+python3 tools/test_korpus.py                       # ekstraksi 31 dokumen nyata (dpa/arsip, rka/; tidak di git)
 set -a; . ./.env; set +a
 .venv/bin/python tools/test_verify_dppa.py --pg    # mesin, master PostgreSQL
 cd web && npx tsc --noEmit && npx eslint src

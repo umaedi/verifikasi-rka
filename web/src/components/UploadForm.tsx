@@ -66,10 +66,9 @@ export function UploadForm({ hariIni, tahun }: { hariIni: string; tahun: number 
       <div className="grid gap-4 sm:grid-cols-3">
         <div>
           <label className="label" htmlFor="jenis">Jenis dokumen</label>
-          <select id="jenis" name="jenis" className="input" defaultValue="DPPA">
-            <option value="DPPA">DPPA (perubahan)</option>
-            <option value="DPA">DPA</option>
-            <option value="RKA">RKA-SKPD</option>
+          <select id="jenis" name="jenis" className="input" defaultValue="DPA">
+            <option value="DPA">DPA / Perubahan DPA / DPPA</option>
+            <option value="RKA">RKA-SKPD (murni / perubahan)</option>
           </select>
         </div>
         <div>
@@ -82,6 +81,7 @@ export function UploadForm({ hariIni, tahun }: { hariIni: string; tahun: number 
         </div>
       </div>
       <p className="text-xs text-muted">
+        Jenis dokumen menentukan cara sistem membaca tabel berkas, jadi pastikan sesuai dengan berkas yang diunggah.
         Tanggal acuan menentukan status kode yang dipakai: kode yang sudah dinonaktifkan per tanggal ini dilaporkan sebagai temuan.
         Biasanya diisi tanggal verifikasi (hari ini).
       </p>

@@ -13,7 +13,7 @@ import { uploadDir } from "@/lib/storage";
 const MAKS_BYTE = 25 * 1024 * 1024; // FR-01
 
 const Meta = z.object({
-  jenis: z.enum(["DPPA", "DPA", "RKA"], { message: "Jenis dokumen harus DPPA, DPA, atau RKA." }),
+  jenis: z.enum(["DPA", "RKA"], { message: "Jenis dokumen harus DPA atau RKA." }),
   tahunAnggaran: z.coerce.number().int().min(2020, "Tahun anggaran minimal 2020.").max(2100),
   tanggalAcuan: z.iso.date({ message: "Tanggal acuan harus berformat YYYY-MM-DD." }),
 });
