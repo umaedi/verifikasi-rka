@@ -206,9 +206,10 @@ def extract_header(tabel, prof, doc):
     hilang = [k for k in WAJIB if k not in h]
     if hilang:
         raise EkstraksiError(
-            f"Berkas tidak sesuai jenis dokumen yang dipilih ({prof['nama']}, tahun anggaran "
-            f"{doc['tahun_anggaran']}): isian {', '.join(hilang)} tidak ditemukan. Hapus dokumen ini "
-            "lalu unggah ulang dengan jenis dokumen dan tahun anggaran yang sesuai.")
+            f"Isian {', '.join(hilang)} tidak ditemukan dengan format {prof['nama']} "
+            f"(tahun anggaran {doc['tahun_anggaran']}). Pastikan berkas adalah rincian belanja satu "
+            "sub kegiatan dan jenis dokumen yang dipilih sesuai; bila salah, hapus dokumen ini lalu "
+            "unggah ulang.")
     for k in BERKODE:
         if k in h:
             m = KODE_URAIAN_RE.match(h[k]["nilai"])

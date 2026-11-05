@@ -11,7 +11,7 @@ export const metadata = { title: "Cara kerja" };
 const ALUR = [
   { icon: FileUp, judul: "Unggah", isi: "Verifikator mengunggah PDF DPPA/RKA hasil SIPD. Berkas disimpan utuh beserta sidik jari SHA-256." },
   { icon: ScanLine, judul: "Pra-cek", isi: "Memastikan PDF punya lapisan teks. Dokumen scan ditandai perlu review manual." },
-  { icon: FileSearch, judul: "Ekstraksi", isi: "Header, indikator, rekening, item belanja, dan rencana realisasi dibaca dari posisi teks di halaman." },
+  { icon: FileSearch, judul: "Ekstraksi", isi: "Header, indikator, rekening, item belanja, dan rencana realisasi dibaca per sel tabel sesuai jenis dokumen (DPA atau RKA); kecocokan total item, rekening, dan sub kegiatan diperiksa." },
   { icon: Database, judul: "Pencocokan master", isi: "Kode sub kegiatan, hierarki, rekening, sumber dana, dan organisasi dicocokkan ke master Kepmendagri pada tanggal acuan." },
   { icon: Cpu, judul: "Rule engine", isi: "21 rule deterministik menghasilkan temuan Error/Warning/Info beserta rujukan halaman regulasi." },
   { icon: UserCheck, judul: "Review", isi: "Verifikator menandai setiap temuan: valid, diabaikan, atau salah deteksi (dengan catatan)." },
