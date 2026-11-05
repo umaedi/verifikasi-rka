@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { prisma } from "@/lib/db";
 import { devLoginEnabled } from "@/lib/env";
 
 export const metadata = { title: "Masuk" };
@@ -10,6 +11,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   if (user) redirect(user.role === "none" ? "/akses" : "/");
   const { error } = await searchParams;
   const dev = devLoginEnabled();
+  const skpdList = dev ? await prisma.skpd.findMany({ orderBy: [{ urutan: "asc" }, { nama: "asc" }], select: { id: true, nama: true } }) : [];
   const ssoSiap = Boolean(process.env.SIAPTUBA_CLIENT_ID && process.env.SIAPTUBA_BASE_URL);
 
   return (
@@ -41,12 +43,18 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           <form action="/auth/dev" method="post" className="mt-6 border-t border-dashed border-line pt-5">
             <p className="label">Login pengembangan</p>
             <p className="mb-3 text-xs text-muted">Aktif karena AUTH_DEV_LOGIN=true. Tidak tersedia di production.</p>
-            <div className="flex gap-2">
-              <select name="role" className="input" defaultValue="admin">
+            <div className="space-y-2">
+              <select name="role" className="input" defaultValue="operator_skpd">
+                <option value="operator_skpd">Operator SKPD</option>
+                <option value="verifikator_bapperida">Verifikator BAPPERIDA</option>
+                <option value="verifikator_bpkad">Verifikator BPKAD</option>
                 <option value="admin">Admin</option>
-                <option value="verifikator">Verifikator</option>
               </select>
-              <button className="btn btn-outline whitespace-nowrap">Masuk (dev)</button>
+              <select name="skpdId" className="input" defaultValue={skpdList.find((s) => s.nama.includes("Komunikasi"))?.id}>
+                {skpdList.map((s) => <option key={s.id} value={s.id}>{s.nama}</option>)}
+              </select>
+              <p className="text-xs text-muted">SKPD hanya dipakai untuk peran Operator SKPD.</p>
+              <button className="btn btn-outline w-full justify-center">Masuk (dev)</button>
             </div>
           </form>
         )}

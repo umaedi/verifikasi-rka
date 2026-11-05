@@ -51,6 +51,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 cd web && npm install && ln -sf ../.env .env
 npx prisma migrate deploy && npx prisma generate && cd ..
 .venv/bin/python tools/import_master_pg.py        # butuh data/master/*.sqlite (lihat Pipeline master)
+.venv/bin/python tools/sinkron_siaptuba.py --dummy # SKPD (bpkad_skpds) & pegawai (profiles) dari SIAPTUBA
 
 .venv/bin/python worker/worker.py                  # terminal 1
 cd web && npm run dev                              # terminal 2 → http://localhost:3000
@@ -94,6 +95,7 @@ python3 tools/build_review_packets.py
 ```sh
 python3 tools/test_verify_dppa.py                  # mesin, master SQLite (butuh PDF sampel)
 python3 tools/test_korpus.py                       # ekstraksi 31 dokumen nyata (dpa/arsip, rka/; tidak di git)
+.venv/bin/python tools/test_alur_pra_rka.py        # alur PRA-RKA lewat API (web + worker berjalan, login dev)
 set -a; . ./.env; set +a
 .venv/bin/python tools/test_verify_dppa.py --pg    # mesin, master PostgreSQL
 cd web && npx tsc --noEmit && npx eslint src

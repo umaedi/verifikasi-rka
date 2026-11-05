@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Analisis & rencana aksi — **belum diimplementasikan** |
+| Status | P0–P2 diimplementasikan (5 Nov 2026): peran, sinkron SIAPTUBA, form PRA-RKA, pra-cek, alur persetujuan. P3–P5 belum |
 | Tanggal | 5 November 2026 |
 | Branch | `feature/pra-rka` |
 | Dasar | Diskusi dengan BPKAD (alur baru), contoh `rka/… 2.16.01.2.02.0001 Penyediaan Gaji dan Tunjangan ASN-2.pdf` |

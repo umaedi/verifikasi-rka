@@ -1,0 +1,91 @@
+"""
+Bentuk isian PRA-RKA (tabel pra_rka & pra_rka_rincian) menjadi dict berstruktur
+sama dengan hasil ekstraksi_sipd.extract(), agar rule verify_dppa.validate()
+dipakai apa adanya untuk pra-cek. Ditambah rule kelengkapan isian (KLP).
+"""
+from decimal import Decimal
+
+
+def _rp(v):
+    return "Rp" + f"{int(v):,}".replace(",", ".") + ",00"
+
+
+def _angka(v):
+    if v is None:
+        return ""
+    v = Decimal(v)
+    return f"{v:,.2f}".rstrip("0").rstrip(".").replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def bentuk_doc(conn, pra_id):
+    """conn: psycopg (dict_row). Mengembalikan (doc, temuan_kelengkapan)."""
+    p = conn.execute("SELECT p.*, s.kode AS skpd_kode, s.nama AS skpd_nama FROM pra_rka p "
+                     "JOIN skpd s ON s.id = p.skpd_id WHERE p.id = %s", (pra_id,)).fetchone()
+    if p is None:
+        raise ValueError(f"PRA-RKA {pra_id} tidak ditemukan")
+    rinci = conn.execute("SELECT * FROM pra_rka_rincian WHERE pra_rka_id = %s ORDER BY urutan", (pra_id,)).fetchall()
+
+    h = {x["label"]: {"nilai": f"{x['kode']} - {x['uraian']}", "kode": x["kode"], "uraian": x["uraian"], "halaman": None}
+         for x in p["hierarki"]}
+    h["Organisasi"] = {"nilai": f"{p['skpd_kode']} - {p['skpd_nama']}", "kode": p["skpd_kode"],
+                       "uraian": p["skpd_nama"], "halaman": None}
+    total = sum(int(r["jumlah"]) for r in rinci)
+    h["Alokasi Tahun"] = {"nilai": _rp(total), "rupiah": total, "halaman": None}
+    h["Keluaran Sub Kegiatan"] = {"nilai": p["keluaran_tolok_ukur"], "halaman": None}
+    if p["sumber_dana_kode"]:
+        sd = conn.execute("SELECT uraian FROM master_sumber_pendanaan WHERE kode = %s", (p["sumber_dana_kode"],)).fetchone()
+        h["Sumber Pendanaan"] = {"nilai": sd["uraian"] if sd else p["sumber_dana_kode"], "halaman": None}
+
+    target_keluaran = f"{_angka(p['keluaran_target'])} {p['keluaran_satuan']}".strip() if p["keluaran_target"] is not None else ""
+    indikator = [
+        {"level": "capaian", "label": "Capaian Program", "tu_setelah": p["capaian_tolok_ukur"] or "", "target_setelah": p["capaian_target"] or ""},
+        {"level": "masukan", "label": "Masukan", "tu_setelah": "Dana yang Dibutuhkan", "target_setelah": _rp(total)},
+        {"level": "keluaran", "label": "Keluaran", "tu_setelah": p["keluaran_tolok_ukur"], "target_setelah": target_keluaran},
+        {"level": "hasil", "label": "Hasil", "tu_setelah": p["hasil_tolok_ukur"] or "", "target_setelah": p["hasil_target"] or ""},
+    ]
+    for r in indikator:
+        r.update({"tu_sebelum": "", "target_sebelum": "", "halaman": None})
+
+    # rekening berjenjang 5 > 5.1 > 5.1.02 > ... > sub rincian objek, nilai = jumlah item di bawahnya
+    nilai = {}
+    for r in rinci:
+        seg = r["rekening_kode"].split(".")
+        for i in range(1, len(seg) + 1):
+            k = ".".join(seg[:i])
+            nilai[k] = nilai.get(k, 0) + int(r["jumlah"])
+    nama = {x["kode"]: x["uraian"] for x in conn.execute(
+        "SELECT kode, uraian FROM master_rekening WHERE kode = ANY(%s)", (list(nilai),)).fetchall()}
+    rekening = [{"kode": k, "uraian": nama.get(k, ""), "halaman": None, "sebelum": None, "setelah": v, "selisih": None}
+                for k, v in sorted(nilai.items(), key=lambda kv: [int(x) for x in kv[0].split(".")])]
+
+    item = []
+    for r in rinci:
+        koef = " x ".join(f"{_angka(f['volume'])} {f['satuan']}" for f in r["koefisien"])
+        item.append({"uraian": r["uraian"], "halaman": None, "baris": r["urutan"], "rekening": r["rekening_kode"],
+                     "spesifikasi": r["spesifikasi"], "sebelum": None, "selisih": None,
+                     "setelah": {"koefisien": koef, "volume": float(r["volume"]), "satuan": r["satuan"],
+                                 "harga": int(r["harga"]), "ppn_persen": float(r["ppn_persen"]), "jumlah": int(r["jumlah"])}})
+
+    doc = {"file": f"PRA-RKA {p['tahun']}", "jenis": "PRA-RKA", "header": h, "indikator": indikator,
+           "rekening": rekening, "item": item, "sumber_dana_rincian": [],
+           "total": {"sub_kegiatan_setelah": total}, "realisasi": {}, "tanggal": None, "halaman": 0,
+           "text_layer": True}
+
+    klp = []
+    def tambah(sev, pesan, baris):
+        klp.append({"rule_id": "KLP", "severity": sev, "pesan": pesan, "halaman": "", "baris": baris, "kode": "",
+                    "diharapkan": "", "aktual": "", "rujukan": "Kelengkapan isian PRA-RKA", "master_provisional": False,
+                    "status": "OPEN"})
+    if not rinci:
+        tambah("E", "Rincian belanja masih kosong.", "Rincian anggaran belanja")
+    if not p["sumber_dana_kode"]:
+        tambah("E", "Sumber pendanaan belum dipilih.", "Sumber Pendanaan")
+    if p["keluaran_target"] is None or p["keluaran_target"] <= 0:
+        tambah("E", "Target indikator keluaran belum diisi.", "Keluaran")
+    if any(int(r["harga"]) <= 0 for r in rinci):
+        tambah("E", "Ada item dengan harga Rp0.", "Rincian anggaran belanja")
+    if not p["penandatangan_nip"]:
+        tambah("W", "Penandatangan belum dipilih.", "Penandatangan")
+    if not (p["lokasi"] or "").strip():
+        tambah("W", "Lokasi belum diisi.", "Lokasi")
+    return doc, klp

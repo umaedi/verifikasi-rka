@@ -18,7 +18,7 @@ import os
 import sys
 import time
 import traceback
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
 import pdfplumber
 import psycopg
@@ -27,6 +27,7 @@ from psycopg.types.json import Jsonb
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 import verify_dppa as v  # noqa: E402
+from pra_rka_doc import bentuk_doc  # noqa: E402
 from envfile import load_env, require  # noqa: E402
 
 POLL_DETIK = 2
@@ -93,6 +94,40 @@ def claim(conn):
             "UPDATE documents SET status='EXTRACTING', locked_at=now(), attempts=attempts+1 "
             "WHERE id = (SELECT id FROM documents WHERE status='DRAFT' ORDER BY created_at "
             "FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *").fetchone()
+
+
+def pracek_pra_rka(conn, mst, kamus):
+    """Pra-cek satu PRA-RKA yang antre; False bila antrean kosong."""
+    with conn.transaction():
+        row = conn.execute(
+            "UPDATE pra_rka SET pracek_status='PROSES' WHERE id = (SELECT id FROM pra_rka WHERE pracek_status='ANTRE' "
+            "ORDER BY updated_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING id").fetchone()
+    if row is None:
+        return False
+    pid = row["id"]
+    t0 = time.time()
+    try:
+        doc, klp = bentuk_doc(conn, pid)
+        temuan, cakupan = v.validate(doc, mst, kamus, date.today())
+        temuan = klp + list(temuan)
+        urut = {"E": 0, "W": 1, "I": 2}
+        temuan.sort(key=lambda t: (urut[t["severity"]], t["rule_id"]))
+        hasil = {"versi_mesin": engine_version(), "skor": v.skor(temuan), "cakupan": cakupan,
+                 "jumlah": {s: sum(1 for t in temuan if t["severity"] == s) for s in "EWI"},
+                 "temuan": [{k: ("" if t.get(k) is None else str(t[k])) for k in
+                             ("rule_id", "severity", "pesan", "baris", "kode", "diharapkan", "aktual", "rujukan")}
+                            for t in temuan]}
+        status = "SELESAI"
+    except psycopg.OperationalError:
+        raise
+    except Exception as e:  # dicatat ke PRA-RKA; worker lanjut
+        traceback.print_exc()
+        hasil, status = {"error": f"{type(e).__name__}: {e}"}, "GAGAL"
+    # hanya bila isian tidak diubah selama diproses (simpan mengembalikan status ke BELUM)
+    conn.execute("UPDATE pra_rka SET pracek_status=%s, pracek=%s, pracek_at=now() WHERE id=%s AND pracek_status='PROSES'",
+                 (status, Jsonb(hasil), pid))
+    print(f"[worker] pra-cek PRA-RKA {pid}: {status} dalam {time.time() - t0:.1f} dtk", flush=True)
+    return True
 
 
 def process(conn, doc, upload_dir, mst, kamus):
@@ -188,6 +223,8 @@ def run(once):
             jeda = min(jeda * 2, JEDA_MAKS)
             continue
         jeda = JEDA_AWAL
+        # pra-cek yang terhenti saat worker sebelumnya mati: masukkan lagi ke antrean (idempoten)
+        conn.execute("UPDATE pra_rka SET pracek_status='ANTRE' WHERE pracek_status='PROSES'")
         try:
             if loop(conn, mst, upload_dir, kamus, once):
                 return
@@ -208,6 +245,8 @@ def loop(conn, mst, upload_dir, kamus, once):
     """Proses antrean sampai koneksi putus; True bila --once dan antrean habis."""
     while True:
         recover_stale(conn)
+        if pracek_pra_rka(conn, mst, kamus):
+            continue
         doc = claim(conn)
         if doc is None:
             if once:

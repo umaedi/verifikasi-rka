@@ -1,0 +1,170 @@
+#!/usr/bin/env python3
+"""
+Uji alur PRA-RKA end-to-end lewat API web yang sedang berjalan (login dev):
+SKPD menyusun -> pra-cek -> ajukan -> BAPPERIDA kembalikan (catatan per baris)
+-> SKPD revisi & ajukan ulang -> BAPPERIDA setujui -> BPKAD setujui,
+serta pembatasan akses tiap peran.
+
+Syarat: web (npm run dev) & worker berjalan, AUTH_DEV_LOGIN=true, SKPD hasil
+tools/sinkron_siaptuba.py tersedia. Data uji (sub kegiatan 2.16.01.2.02.0001
+Kominfo) dihapus di awal agar dapat diulang.
+
+Pemakaian:
+    .venv/bin/python tools/test_alur_pra_rka.py [--url http://localhost:3000]
+"""
+import argparse
+import http.cookiejar
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+
+import psycopg
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from envfile import load_env, require  # noqa: E402
+
+SUB = "2.16.01.2.02.0001"
+SKPD_KOMINFO, SKPD_DINKES = 20, 38
+gagal = 0
+
+
+def cek(nama, kondisi, detail=""):
+    global gagal
+    print(("OK    " if kondisi else "GAGAL ") + nama + (f"  ({detail})" if detail and not kondisi else ""))
+    gagal += 0 if kondisi else 1
+
+
+class Sesi:
+    def __init__(self, base, role, skpd=None):
+        self.base = base
+        self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        form = urllib.parse.urlencode({"role": role, "skpdId": skpd or SKPD_KOMINFO}).encode()
+        self.op.open(urllib.request.Request(f"{base}/auth/dev", data=form))
+
+    def api(self, metode, path, body=None):
+        req = urllib.request.Request(f"{self.base}{path}", method=metode,
+                                     data=None if body is None else json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        try:
+            with self.op.open(req) as r:
+                return r.status, json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}")
+
+    def halaman(self, path):
+        try:
+            with self.op.open(f"{self.base}{path}") as r:
+                return r.status, r.geturl()
+        except urllib.error.HTTPError as e:
+            return e.code, path
+
+
+def tunggu_pracek(s, pid):
+    for _ in range(30):
+        _, d = s.api("GET", f"/api/pra-rka/{pid}/pracek")
+        if d["pracekStatus"] in ("SELESAI", "GAGAL"):
+            return d
+        time.sleep(1)
+    raise SystemExit("Pra-cek tidak selesai dalam 30 detik; pastikan worker berjalan.")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--url", default="http://localhost:3000")
+    base = ap.parse_args().url
+    load_env()
+    db = psycopg.connect(require("DATABASE_URL", ""), autocommit=True)
+    db.execute("DELETE FROM pra_rka WHERE sub_kegiatan_kode=%s", (SUB,))
+    nip = db.execute("SELECT nip FROM pegawai WHERE skpd_id=%s ORDER BY golongan DESC LIMIT 1", (SKPD_KOMINFO,)).fetchone()[0]
+
+    op, op2 = Sesi(base, "operator_skpd", SKPD_KOMINFO), Sesi(base, "operator_skpd", SKPD_DINKES)
+    bap, bpk = Sesi(base, "verifikator_bapperida"), Sesi(base, "verifikator_bpkad")
+
+    _, d = op.api("GET", "/api/master/sub-kegiatan?q=Penyediaan%20Gaji")
+    cek("pilihan sub kegiatan: kode X.XX dikonkretkan ke bidang SKPD", any(x["kode"] == SUB and x["kodeMaster"].startswith("X.XX") for x in d["data"]))
+    _, d = op2.api("GET", f"/api/master/sub-kegiatan?q={SUB}")
+    cek("operator Dinkes tidak mendapat kode bidang 2.16", all(not x["kode"].startswith("2.16") for x in d["data"]))
+
+    st, d = op.api("POST", "/api/pra-rka", {"subKegiatanKode": SUB})
+    cek("buat PRA-RKA", st == 201, d)
+    pid = d["id"]
+    st, _ = op.api("POST", "/api/pra-rka", {"subKegiatanKode": SUB})
+    cek("buat ganda ditolak (409)", st == 409)
+    st, _ = op.api("POST", "/api/pra-rka", {"subKegiatanKode": "1.02.02.2.01.0001"})
+    cek("sub kegiatan di luar bidang ditolak (422)", st == 422)
+
+    _, d = op.api("GET", "/api/master/sumber-dana?q=Alokasi%20Umum")
+    isian = {
+        "sumberDanaKode": d["data"][0]["kode"], "lokasi": "Kab. Tulang Bawang", "waktuMulai": 1, "waktuSelesai": 12,
+        "kelompokSasaran": "ASN Dinas Kominfo", "capaianTolokUkur": "Persentase Pemenuhan Layanan Penunjang",
+        "capaianTarget": "100 Persen", "keluaranTarget": 30, "hasilTolokUkur": "Persentase realisasi anggaran",
+        "hasilTarget": "90 Persen", "penandatanganNip": nip,
+        "rincian": [
+            {"rekeningKode": "5.1.01.01.001.00001", "uraian": "Belanja Gaji Pokok PNS", "koefisien": [{"volume": 1, "satuan": "Tahun"}], "harga": 2079922233, "ppnPersen": 0},
+            {"rekeningKode": "5.1.01.01.002.00001", "uraian": "Belanja Tunjangan Keluarga PNS", "koefisien": [{"volume": 1, "satuan": "Tahun"}], "harga": 176843459, "ppnPersen": 0},
+            {"rekeningKode": "5.1.02.02.009.00003", "kelompok": "Konsultan", "uraian": "Jasa Konsultansi Sistem Kepegawaian",
+             "spesifikasi": "Jasa Konsultansi Sistem Kepegawaian", "koefisien": [{"volume": 2, "satuan": "Orang"}, {"volume": 6, "satuan": "Bulan"}],
+             "harga": 7500000, "ppnPersen": 0},
+        ],
+    }
+    st, d = op.api("PUT", f"/api/pra-rka/{pid}", isian)
+    cek("simpan isian; total dihitung server", st == 200 and d["total"] == str(2079922233 + 176843459 + 2 * 6 * 7500000), d)
+    st, _ = bpk.api("PUT", f"/api/pra-rka/{pid}", isian)
+    cek("BPKAD tidak dapat mengubah isian (403)", st == 403)
+    st, _ = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan"})
+    cek("ajukan tanpa pra-cek ditolak (422)", st == 422)
+
+    op.api("POST", f"/api/pra-rka/{pid}/pracek")
+    d = tunggu_pracek(op, pid)
+    rules = {(t["severity"], t["rule_id"]) for t in d["pracek"]["temuan"]}
+    cek("pra-cek selesai tanpa Error", d["pracekStatus"] == "SELESAI" and d["pracek"]["jumlah"]["E"] == 0, d["pracek"])
+    cek("pra-cek: VR-17 PPN 0% jasa konsultansi & VR-16 spesifikasi", {("W", "VR-17"), ("W", "VR-16")} <= rules, rules)
+
+    st, d = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan"})
+    cek("ajukan -> BAPPERIDA", st == 200 and d["status"] == "DIAJUKAN_BAPPERIDA", d)
+    st, _ = bpk.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "setujui"})
+    cek("BPKAD belum berwenang di tahap BAPPERIDA (403)", st == 403)
+    st, _ = bap.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "kembalikan"})
+    cek("kembalikan tanpa catatan ditolak (422)", st == 422)
+    st, _ = bap.api("POST", f"/api/pra-rka/{pid}/aksi", "bukan json{")
+    cek("body bukan JSON -> 400", st in (400, 422))
+
+    rid = db.execute("SELECT id FROM pra_rka_rincian WHERE pra_rka_id=%s AND rekening_kode LIKE '5.1.02%%'", (pid,)).fetchone()[0]
+    st, d = bap.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "kembalikan", "catatan": "Konsultansi perlu justifikasi Renja.",
+                                                         "catatanBaris": [{"target": f"rincian:{rid}", "isi": "Lengkapi ruang lingkup konsultansi"}]})
+    cek("BAPPERIDA kembalikan dengan catatan baris -> REVISI", st == 200 and d["status"] == "REVISI", d)
+
+    isian["rincian"][2].update(id=str(rid), spesifikasi="Analisis kebutuhan & desain sistem kepegawaian, 2 tenaga ahli, 6 bulan")
+    st, _ = op.api("PUT", f"/api/pra-rka/{pid}", isian)
+    ada = db.execute("SELECT count(*) FROM pra_rka_rincian WHERE id=%s", (rid,)).fetchone()[0]
+    cek("revisi disimpan; id baris dipertahankan (catatan tetap tertaut)", st == 200 and ada == 1)
+    op.api("POST", f"/api/pra-rka/{pid}/pracek")
+    tunggu_pracek(op, pid)
+    st, d = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan"})
+    cek("ajukan ulang -> kembali ke BAPPERIDA (yang mengembalikan), versi 2", st == 200 and d == {"status": "DIAJUKAN_BAPPERIDA", "versi": 2}, d)
+
+    st, d = bap.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "setujui", "catatan": "Sesuai Renja 2027"})
+    cek("BAPPERIDA setujui -> BPKAD", st == 200 and d["status"] == "DIAJUKAN_BPKAD", d)
+    st, d = bpk.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "setujui"})
+    cek("BPKAD setujui -> DISETUJUI", st == 200 and d["status"] == "DISETUJUI", d)
+    st, _ = op.api("PUT", f"/api/pra-rka/{pid}", isian)
+    cek("PRA-RKA disetujui terkunci (403)", st == 403)
+
+    cek("halaman PRA-RKA milik SKPD lain: 404", op2.halaman(f"/pra-rka/{pid}")[0] == 404)
+    cek("operator tidak dapat membuka verifikasi PDF (404)", op.halaman("/verifikasi")[0] == 404)
+    for s, nama in ((op, "operator"), (bap, "BAPPERIDA"), (bpk, "BPKAD")):
+        cek(f"beranda & daftar terbuka untuk {nama}", s.halaman("/")[0] == 200 and s.halaman("/pra-rka")[0] == 200)
+
+    versi = db.execute("SELECT count(*) FROM pra_rka_versi WHERE pra_rka_id=%s", (pid,)).fetchone()[0]
+    catatan = db.execute("SELECT count(*) FROM pra_rka_catatan WHERE pra_rka_id=%s", (pid,)).fetchone()[0]
+    cek("snapshot 2 versi pengajuan & 1 catatan baris tersimpan", versi == 2 and catatan == 1, (versi, catatan))
+    print(f"\n{'SEMUA LULUS' if not gagal else f'{gagal} GAGAL'}  (PRA-RKA uji: {pid})")
+    sys.exit(1 if gagal else 0)
+
+
+if __name__ == "__main__":
+    main()

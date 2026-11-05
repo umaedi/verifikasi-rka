@@ -6,6 +6,7 @@ import { FindingsPanel, type FindingView } from "@/components/FindingsPanel";
 import { ProgressStepper } from "@/components/ProgressStepper";
 import { Badge, Card, PageHeader, StatCard } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { AKSES } from "@/lib/peran";
 import { prisma } from "@/lib/db";
 import { rupiah, STATUS_DOKUMEN, tanggal, waktu } from "@/lib/format";
 import type { Step } from "@/lib/progress";
@@ -33,7 +34,7 @@ function SkorRing({ skor }: { skor: number }) {
 }
 
 export default async function DokumenPage({ params }: PageProps<"/dokumen/[id]">) {
-  const user = await requireUser();
+  const user = await requireUser(AKSES.verifikasiPdf);
   const { id } = await params;
   const doc = await prisma.document.findUnique({
     where: { id },
@@ -70,7 +71,7 @@ export default async function DokumenPage({ params }: PageProps<"/dokumen/[id]">
   return (
     <>
       <PageHeader
-        crumbs={<><Link href="/" className="hover:text-primary">Beranda</Link> / Hasil verifikasi</>}
+        crumbs={<><Link href="/verifikasi" className="hover:text-primary">Verifikasi SIPD</Link> / Hasil verifikasi</>}
         title={doc.fileName}
         subtitle={
           <span className="flex flex-wrap items-center gap-2">

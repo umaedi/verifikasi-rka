@@ -1,7 +1,8 @@
 import "server-only";
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { Role } from "@/generated/prisma/enums";
 import { prisma } from "./db";
+import { AKSES } from "./peran";
 import { readSession } from "./session";
 
 export async function getCurrentUser() {
@@ -13,10 +14,12 @@ export async function getCurrentUser() {
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
 /** Halaman/aksi yang butuh login dan salah satu peran. */
-export async function requireUser(roles: Role[] = ["admin", "verifikator"]): Promise<CurrentUser> {
+export async function requireUser(roles: readonly Role[] = AKSES.semua): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) redirect("/login");
-  if (!roles.includes(user.role)) redirect("/akses");
+  if (user.role === "none") redirect("/akses");
+  // halaman di luar wewenang peran: 404, tanpa mengungkap isinya
+  if (!roles.includes(user.role)) notFound();
   return user;
 }
 

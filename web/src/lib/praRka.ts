@@ -1,0 +1,100 @@
+import "server-only";
+import type { PraRkaStatus, Role } from "@/generated/prisma/enums";
+import type { CurrentUser } from "./auth";
+import { prisma } from "./db";
+
+/** Tahun anggaran PRA-RKA yang sedang disusun (keputusan K1). */
+export const TAHUN_PRA_RKA = 2027;
+
+export const STATUS_PRA_RKA: Record<PraRkaStatus, { label: string; tone: "secondary" | "info" | "warning" | "success" | "danger" | "primary" }> = {
+  DRAFT: { label: "Draft", tone: "secondary" },
+  DIAJUKAN_BAPPERIDA: { label: "Diperiksa BAPPERIDA", tone: "info" },
+  DIAJUKAN_BPKAD: { label: "Diperiksa BPKAD", tone: "warning" },
+  REVISI: { label: "Perlu revisi", tone: "danger" },
+  DISETUJUI: { label: "Disetujui", tone: "success" },
+};
+
+/** Tahap pemeriksaan yang sedang berjalan dan peran yang berwenang. */
+export const TAHAP: Partial<Record<PraRkaStatus, { nama: "BAPPERIDA" | "BPKAD"; peran: Role; lanjut: PraRkaStatus }>> = {
+  DIAJUKAN_BAPPERIDA: { nama: "BAPPERIDA", peran: "verifikator_bapperida", lanjut: "DIAJUKAN_BPKAD" },
+  DIAJUKAN_BPKAD: { nama: "BPKAD", peran: "verifikator_bpkad", lanjut: "DISETUJUI" },
+};
+
+type PraRef = { skpdId: number; status: PraRkaStatus };
+
+export function bisaLihat(user: CurrentUser, p: PraRef) {
+  if (user.role === "operator_skpd") return user.skpdId === p.skpdId;
+  // pemeriksa & admin melihat semua yang sudah pernah diajukan
+  return user.role === "admin" || p.status !== "DRAFT";
+}
+
+export function bisaEdit(user: CurrentUser, p: PraRef) {
+  return user.role === "operator_skpd" && user.skpdId === p.skpdId && (p.status === "DRAFT" || p.status === "REVISI");
+}
+
+export function bisaPeriksa(user: CurrentUser, p: PraRef) {
+  const t = TAHAP[p.status];
+  return !!t && (user.role === t.peran || user.role === "admin");
+}
+
+/** Filter daftar PRA-RKA sesuai peran. */
+export function lingkupDaftar(user: CurrentUser) {
+  if (user.role === "operator_skpd") return { skpdId: user.skpdId ?? -1 };
+  if (user.role === "admin") return {};
+  return { status: { not: "DRAFT" as const } };
+}
+
+// ------------------------------------------------------------------ kode & master
+
+/** Bidang urusan SKPD dari kode SIPD 2.16.2.20.2.21.17.0000 -> ["2.16", "2.20", "2.21"]. */
+export function bidangSkpd(kodeSkpd: string): string[] {
+  const s = kodeSkpd.split(".");
+  return [0, 2, 4].map((i) => `${s[i]}.${s[i + 1]}`).filter((b) => !/^0\.0+$/.test(b) && !b.includes("undefined"));
+}
+
+/** Kode lintas urusan X.XX.01... dipakai SKPD dengan bidang utamanya: 2.16.01... */
+export function kodeKonkret(kodeMaster: string, kodeSkpd: string) {
+  const utama = bidangSkpd(kodeSkpd)[0];
+  if (!kodeMaster.startsWith("X.XX.")) return kodeMaster;
+  if (!utama) throw new Error(`SKPD berkode ${kodeSkpd} tidak memiliki bidang urusan; kode ${kodeMaster} tidak dapat dipakai.`);
+  return `${utama}.${kodeMaster.slice(5)}`;
+}
+
+export function kodeWildcard(kode: string) {
+  const s = kode.split(".");
+  return s.length >= 3 ? `X.XX.${s.slice(2).join(".")}` : null;
+}
+
+/** Sub kegiatan master (aktif) untuk kode konkret, mencoba padanan X.XX. */
+export async function subKegiatanMaster(kode: string) {
+  const persis = await prisma.masterSubkegiatan.findUnique({ where: { kode } });
+  if (persis) return persis;
+  const w = kodeWildcard(kode);
+  return w ? prisma.masterSubkegiatan.findUnique({ where: { kode: w } }) : null;
+}
+
+/** Rantai urusan..sub kegiatan {kode, uraian} untuk kode konkret sub kegiatan. */
+export async function hierarkiSubKegiatan(kode: string) {
+  const s = kode.split(".");
+  const level = [
+    { label: "Urusan Pemerintahan", kode: s[0] },
+    { label: "Bidang Urusan", kode: s.slice(0, 2).join(".") },
+    { label: "Program", kode: s.slice(0, 3).join(".") },
+    { label: "Kegiatan", kode: s.slice(0, 5).join(".") },
+  ];
+  const out: { label: string; kode: string; uraian: string }[] = [];
+  for (const l of level) {
+    let h = await prisma.masterHierarki.findUnique({ where: { kode: l.kode } });
+    const w = kodeWildcard(l.kode);
+    if (!h && w) h = await prisma.masterHierarki.findUnique({ where: { kode: w } });
+    if (!h) throw new Error(`Kode ${l.label.toLowerCase()} ${l.kode} tidak ada di master hierarki Kepmendagri.`);
+    out.push({ ...l, uraian: h.uraian });
+  }
+  const sk = await subKegiatanMaster(kode);
+  if (!sk) throw new Error(`Sub kegiatan ${kode} tidak ada di master Kepmendagri.`);
+  out.push({ label: "Sub Kegiatan", kode, uraian: sk.uraian });
+  return out;
+}
+
+// hitungan dipakai bersama browser: lihat praRkaHitung.ts
+export { jumlahDari, satuanDari, volumeDari, type Faktor } from "./praRkaHitung";

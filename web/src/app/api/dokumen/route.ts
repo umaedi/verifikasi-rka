@@ -5,6 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { apiUser } from "@/lib/api";
+import { AKSES } from "@/lib/peran";
 import { audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { progressAwal } from "@/lib/progress";
@@ -19,7 +20,7 @@ const Meta = z.object({
 });
 
 export async function POST(req: NextRequest) {
-  const auth = await apiUser();
+  const auth = await apiUser(AKSES.verifikasiPdf);
   if (auth.error) return auth.error;
 
   const form = await req.formData();

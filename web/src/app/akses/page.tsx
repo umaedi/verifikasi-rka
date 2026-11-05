@@ -13,7 +13,7 @@ export default async function AksesPage() {
         <h1 className="mb-2 text-xl font-bold">Akun belum memiliki akses</h1>
         <p className="mb-6">
           Halo {user.nama}, login SIAPTUBA Anda berhasil, tetapi akun ini belum diberi peran di aplikasi Verifikasi RKA.
-          Minta admin BPKAD menambahkan Anda sebagai verifikator.
+          Minta admin menambahkan peran Anda: operator SKPD, verifikator BAPPERIDA, atau verifikator BPKAD.
         </p>
         <form action="/auth/logout" method="post">
           <button className="btn btn-outline">Keluar</button>

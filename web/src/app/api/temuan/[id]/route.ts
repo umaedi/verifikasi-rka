@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
-import { apiUser } from "@/lib/api";
+import { apiUser, bacaJson } from "@/lib/api";
+import { AKSES } from "@/lib/peran";
 import { audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { hitungSkor } from "@/lib/rules";
@@ -15,10 +16,12 @@ const Review = z
   });
 
 export async function PATCH(req: NextRequest, ctx: RouteContext<"/api/temuan/[id]">) {
-  const auth = await apiUser();
+  const auth = await apiUser(AKSES.verifikasiPdf);
   if (auth.error) return auth.error;
   const { id } = await ctx.params;
-  const parsed = Review.safeParse(await req.json());
+  const body = await bacaJson(req);
+  if (body.error) return body.error;
+  const parsed = Review.safeParse(body.data);
   if (!parsed.success) {
     return NextResponse.json({ message: parsed.error.issues.map((i) => i.message).join(" ") }, { status: 422 });
   }

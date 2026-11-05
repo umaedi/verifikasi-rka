@@ -382,7 +382,8 @@ def validate(doc, mst, kamus, tgl_acuan):
                   diharapkan=fmt_rp(b - a), aktual=fmt_rp(it["selisih"]))
 
     # VR-14 rencana realisasi bulanan
-    tanpa_realisasi = ("tidak berlaku: RKA tidak memuat rencana realisasi" if doc.get("jenis") == "RKA"
+    tanpa_realisasi = (f"tidak berlaku: {doc['jenis']} tidak memuat rencana realisasi"
+                       if doc.get("jenis") in ("RKA", "PRA-RKA")
                        else "tidak dievaluasi: tabel rencana realisasi tidak ditemukan")
     ev["VR-14"] = "dievaluasi" if doc["realisasi"] else tanpa_realisasi
     if doc["realisasi"]:
