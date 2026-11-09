@@ -9,6 +9,8 @@ SSO ([docs/integrasi-siaptuba.md](docs/integrasi-siaptuba.md)).
 
 - Sprint 0 selesai: master data (status `provisional`, menunggu validasi BPKAD).
 - Fase A selesai: aplikasi web + worker (unggah → verifikasi → review → ekspor Excel).
+- PRA-RKA P0–P2 & P4 selesai: susun → pra-cek → ajukan (tanda tangan Kepala SKPD) → BAPPERIDA → BPKAD
+  (tanda tangan pemeriksa) → cetak bergaya SIPD → input SIPD → pencocokan cetakan SIPD; notifikasi lewat SIAPTUBA.
 - Fase B (AI agent pendamping verifikasi) belum dimulai.
 
 ## Arsitektur
@@ -23,16 +25,19 @@ SIAPTUBA ──kartu eksternal + SSO──► web/      Next.js 16 + Prisma 7 (U
                                                  (master hasil pipeline tools/)
 ```
 
-| Path | Isi |
-|------|-----|
-| `web/` | Aplikasi Next.js: halaman Beranda, Unggah, Hasil verifikasi, Cara Kerja, Master Data, Pengguna; skema DB `web/prisma/schema.prisma` |
-| `worker/worker.py` | Worker antrean (tabel `documents`, `FOR UPDATE SKIP LOCKED`), memperbarui progres per langkah |
-| `tools/ekstraksi_sipd.py` | Ekstraksi cetakan SIPD berbasis sel tabel; profil `DPA` / `RKA` sesuai pilihan pengguna, pemeriksaan konsistensi hasil |
-| `tools/verify_dppa.py` | Rule VR-01..VR-21 atas hasil ekstraksi (master SQLite atau PostgreSQL) |
-| `tools/import_master_pg.py` | Memuat `data/master/*.sqlite` ke PostgreSQL |
-| `tools/extract_*.py`, `tools/consolidate*.py`, `tools/build_review_packets.py` | Pipeline master dari PDF Kepmendagri |
-| `data/manifest/scope.json` | Rentang halaman tiap bagian lampiran per dokumen, sifat snapshot/diff |
-| `data/rules/kamus.json` | Kamus salah ketik & uraian tidak lazim (VR-06, VR-18) |
+| Path                                                                           | Isi                                                                                                                                 |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `web/`                                                                         | Aplikasi Next.js: halaman Beranda, Unggah, Hasil verifikasi, Cara Kerja, Master Data, Pengguna; skema DB `web/prisma/schema.prisma` |
+| `worker/worker.py`                                                             | Worker antrean (tabel `documents`, `FOR UPDATE SKIP LOCKED`), memperbarui progres per langkah; pra-cek PRA-RKA, pencocokan SIPD     |
+| `worker/notifikasi.py`                                                         | Pengirim `notifikasi_outbox` ke SIAPTUBA (HMAC, percobaan ulang)                                                                    |
+| `tools/cocok_sipd.py`                                                          | Pembanding PRA-RKA disetujui vs hasil ekstraksi cetakan RKA SIPD                                                                    |
+| `tools/cetak_pdf.mjs`                                                          | Render halaman cetak PRA-RKA ke PDF via Chrome headless (dipakai uji alur)                                                          |
+| `tools/ekstraksi_sipd.py`                                                      | Ekstraksi cetakan SIPD berbasis sel tabel; profil `DPA` / `RKA` sesuai pilihan pengguna, pemeriksaan konsistensi hasil              |
+| `tools/verify_dppa.py`                                                         | Rule VR-01..VR-21 atas hasil ekstraksi (master SQLite atau PostgreSQL)                                                              |
+| `tools/import_master_pg.py`                                                    | Memuat `data/master/*.sqlite` ke PostgreSQL                                                                                         |
+| `tools/extract_*.py`, `tools/consolidate*.py`, `tools/build_review_packets.py` | Pipeline master dari PDF Kepmendagri                                                                                                |
+| `data/manifest/scope.json`                                                     | Rentang halaman tiap bagian lampiran per dokumen, sifat snapshot/diff                                                               |
+| `data/rules/kamus.json`                                                        | Kamus salah ketik & uraian tidak lazim (VR-06, VR-18)                                                                               |
 
 Tidak disimpan di git: PDF sumber, `.env`, `storage/` (unggahan), dan hasil turunan
 `extracted/*.txt`, `data/raw`, `data/master`, `data/review`, `data/hasil`, `logs`.
@@ -59,6 +64,11 @@ cd web && npm run dev                              # terminal 2 → http://local
 
 Tanpa kredensial SSO, set `AUTH_DEV_LOGIN=true` di `.env` untuk login pengembangan
 (ditolak otomatis bila `NODE_ENV=production`).
+
+Notifikasi push memakai endpoint SIAPTUBA `POST /api/integrasi/verifikasi-rka/notifikasi`
+(branch SIAPTUBA `feature/notifikasi-verifikasi-rka`). Isi `SIAPTUBA_NOTIF_URL` dan
+`SIAPTUBA_NOTIF_SECRET` (= `VERIFIKASI_RKA_NOTIF_SECRET` di SIAPTUBA); bila kosong, notifikasi
+tetap tercatat di `notifikasi_outbox` tetapi tidak dikirim.
 
 ## Deployment on-prem
 
@@ -95,7 +105,7 @@ python3 tools/build_review_packets.py
 ```sh
 python3 tools/test_verify_dppa.py                  # mesin, master SQLite (butuh PDF sampel)
 python3 tools/test_korpus.py                       # ekstraksi 31 dokumen nyata (dpa/arsip, rka/; tidak di git)
-.venv/bin/python tools/test_alur_pra_rka.py        # alur PRA-RKA lewat API (web + worker berjalan, login dev)
+.venv/bin/python tools/test_alur_pra_rka.py        # alur PRA-RKA lewat API (web + worker berjalan, login dev; Chrome untuk uji pencocokan)
 set -a; . ./.env; set +a
 .venv/bin/python tools/test_verify_dppa.py --pg    # mesin, master PostgreSQL
 cd web && npx tsc --noEmit && npx eslint src

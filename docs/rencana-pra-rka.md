@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | P0–P2 diimplementasikan (5 Nov 2026): peran, sinkron SIAPTUBA, form PRA-RKA, pra-cek, alur persetujuan. P3–P5 belum |
+| Status | P0–P2 diimplementasikan (5 Nov 2026): peran, sinkron SIAPTUBA, form PRA-RKA, pra-cek, alur persetujuan. P4 + tanda tangan + notifikasi selesai (9 Nov 2026, PRD v0.5 FR-15/16/19/20). P3 ditunda, P5 berikutnya |
 | Tanggal | 5 November 2026 |
 | Branch | `feature/pra-rka` |
 | Dasar | Diskusi dengan BPKAD (alur baru), contoh `rka/… 2.16.01.2.02.0001 Penyediaan Gaji dan Tunjangan ASN-2.pdf` |
@@ -112,7 +112,7 @@ DRAFT ─ajukan─► DIAJUKAN_BAPPERIDA ─setuju─► DIAJUKAN_BPKAD ─setuj
 | **P1 Penyusunan (SKPD)** | Form PRA-RKA: pilih sub kegiatan aktif (hierarki otomatis), sumber dana, lokasi, waktu; indikator keluaran terkunci dari master (isi angka target); rincian belanja: pilih rekening, pilih item dari SSH, isi koefisien, PPN & jumlah otomatis; mode khusus belanja pegawai; pra-cek langsung saat mengisi | #1, #5 (sementara bisa dengan SSH contoh) |
 | **P2 Alur persetujuan** | Ajukan → BAPPERIDA → BPKAD, kembalikan dengan catatan per baris, versi & perbandingan antar versi, notifikasi (bisa lewat FCM/notifikasi SIAPTUBA), dasbor antrean per pemeriksa | — |
 | **P3 Kontrol perencanaan** | Indikator program/kegiatan dari Renja; pagu indikatif & peringatan melebihi pagu | #3, #4 |
-| **P4 Keluaran & SIPD** | Cetak PRA-RKA (format mirip RKA SIPD) + ekspor Excel untuk diinput ke SIPD; unggah cetakan SIPD lalu dicocokkan otomatis dengan PRA-RKA disetujui (memakai ekstraktor yang ada) → status SESUAI_SIPD atau daftar selisih | — |
+| **P4 Keluaran & SIPD** | Cetak PRA-RKA (format mirip RKA SIPD) + ekspor Excel untuk diinput ke SIPD; unggah cetakan SIPD lalu dicocokkan otomatis dengan PRA-RKA disetujui (memakai ekstraktor yang ada) → status SESUAI_SIPD atau daftar selisih | ✅ 2026-11-09 |
 | **P5 Uji coba** | 2–3 SKPD percontohan (mis. Kominfo, yang korpusnya sudah kita punya), satu siklus penuh bersama BAPPERIDA & BPKAD | semua |
 
 Urutan yang disarankan: **P0 → P1 → P2** sudah cukup untuk demo alur lengkap. P1 bisa dimulai dengan **SSH contoh** sambil menunggu SSH resmi, karena struktur datanya bisa disiapkan lebih dulu.
