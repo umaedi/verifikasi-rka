@@ -497,6 +497,7 @@ model PraRka {
   rincian     PraRkaRincian[]
   riwayat     PraRkaRiwayat[]
   tandaTangan PraRkaTandaTangan[]
+  notifikasi  NotifikasiOutbox[]
   versiList   PraRkaVersi[]
   catatan     PraRkaCatatan[]
 
@@ -604,4 +605,39 @@ model PraRkaCatatan {
 
   @@index([praRkaId, versi])
   @@map("pra_rka_catatan")
+}
+
+enum NotifikasiStatus {
+  ANTRE
+  TERKIRIM
+  GAGAL // percobaan habis
+  DILEWATI // tidak ada penerima bertaut akun SIAPTUBA
+
+  @@map("notifikasi_status")
+}
+
+// Outbox notifikasi push lewat SIAPTUBA. Ditulis dalam transaksi aksi agar tidak
+// ada notifikasi hilang/ganda; dikirim worker dengan HMAC + percobaan ulang.
+// id dipakai sebagai event_id (idempotensi di SIAPTUBA).
+model NotifikasiOutbox {
+  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  event        String // pra_rka.diajukan | pra_rka.disetujui | pra_rka.dikembalikan | ...
+  praRkaId     String?          @map("pra_rka_id") @db.Uuid
+  judul        String
+  isi          String
+  url          String?
+  penerima     Json // users.siaptuba_id penerima
+  data         Json?
+  status       NotifikasiStatus @default(ANTRE)
+  percobaan    Int              @default(0)
+  berikutnyaAt DateTime         @default(now()) @map("berikutnya_at") @db.Timestamptz
+  galat        String?
+  hasil        Json?
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  terkirimAt   DateTime?        @map("terkirim_at") @db.Timestamptz
+
+  praRka PraRka? @relation(fields: [praRkaId], references: [id], onDelete: SetNull)
+
+  @@index([status, berikutnyaAt])
+  @@map("notifikasi_outbox")
 }

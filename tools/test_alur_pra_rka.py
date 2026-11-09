@@ -101,7 +101,10 @@ def tunggu_pracek(s, pid):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://localhost:3000")
-    base = ap.parse_args().url
+    ap.add_argument("--siaptuba-user", help="users.id SIAPTUBA (sebaiknya tanpa token FCM) untuk uji kirim notifikasi "
+                    "nyata lewat worker; butuh SIAPTUBA_NOTIF_URL/SECRET dan SIAPTUBA berjalan")
+    args = ap.parse_args()
+    base = args.url
     load_env()
     db = psycopg.connect(require("DATABASE_URL", ""), autocommit=True)
     db.execute("DELETE FROM pra_rka WHERE sub_kegiatan_kode=%s", (SUB,))
@@ -210,6 +213,21 @@ def main():
     cek("gambar tanda tangan tidak dapat dibuka SKPD lain (404)", st == 404)
     cek("halaman detail beserta riwayat tanda tangan terbuka", op.halaman(f"/pra-rka/{pid}")[0] == 200
         and bpk.halaman(f"/pra-rka/{pid}")[0] == 200)
+    ev = db.execute("SELECT event, status FROM notifikasi_outbox WHERE pra_rka_id=%s ORDER BY created_at", (pid,)).fetchall()
+    cek("outbox notifikasi per peristiwa alur", [e[0] for e in ev] == [
+        "pra_rka.diajukan", "pra_rka.dikembalikan", "pra_rka.diajukan", "pra_rka.diteruskan",
+        "pra_rka.disetujui_bapperida", "pra_rka.disetujui"], ev)
+    cek("akun dev tanpa pasangan SIAPTUBA: notifikasi DILEWATI", all(e[1] == "DILEWATI" for e in ev), ev)
+    if args.siaptuba_user:
+        nid = db.execute("INSERT INTO notifikasi_outbox (event, pra_rka_id, judul, isi, url, penerima, data) VALUES "
+                         "('pra_rka.uji', %s, 'Uji notifikasi', 'Uji integrasi verifikasi-rka (abaikan).', NULL, %s, '{}') "
+                         "RETURNING id", (pid, json.dumps([args.siaptuba_user]))).fetchone()[0]
+        for _ in range(40):
+            st_n, hasil = db.execute("SELECT status, hasil FROM notifikasi_outbox WHERE id=%s", (nid,)).fetchone()
+            if st_n != "ANTRE":
+                break
+            time.sleep(0.5)
+        cek("worker mengirim outbox ke SIAPTUBA (HMAC) -> TERKIRIM", st_n == "TERKIRIM" and hasil.get("dibuat") == 1, (st_n, hasil))
     print(f"\n{'SEMUA LULUS' if not gagal else f'{gagal} GAGAL'}  (PRA-RKA uji: {pid})")
     sys.exit(1 if gagal else 0)
 

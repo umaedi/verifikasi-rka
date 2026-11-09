@@ -2,6 +2,8 @@
 """
 Worker verifikasi: mengambil dokumen berstatus DRAFT dari PostgreSQL, menjalankan
 pra-cek -> ekstraksi -> validasi (tools/verify_dppa.py), lalu menyimpan temuan.
+Juga menjalankan pra-cek PRA-RKA dan mengirim outbox notifikasi ke SIAPTUBA
+(worker/notifikasi.py).
 
 Antrean memakai tabel documents (PRD §11, opsi tabel job): baris diklaim dengan
 FOR UPDATE SKIP LOCKED sehingga beberapa worker aman berjalan bersamaan.
@@ -29,6 +31,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import verify_dppa as v  # noqa: E402
 from pra_rka_doc import bentuk_doc  # noqa: E402
 from envfile import load_env, require  # noqa: E402
+import notifikasi  # noqa: E402
 
 POLL_DETIK = 2
 # jeda sambung ulang saat database tidak terjangkau (dobel tiap gagal)
@@ -208,6 +211,11 @@ def run(once):
     with open(v.KAMUS, encoding="utf-8") as f:
         kamus = json.load(f)
 
+    notif = (os.environ.get("SIAPTUBA_NOTIF_URL", "").strip(), os.environ.get("SIAPTUBA_NOTIF_SECRET", "").strip())
+    if not all(notif):
+        notif = None
+        print("[worker] SIAPTUBA_NOTIF_URL/SECRET kosong: notifikasi tetap di outbox, tidak dikirim", flush=True)
+
     print(f"[worker] siap; engine {engine_version()}, upload {upload_dir}", flush=True)
     jeda = JEDA_AWAL
     while True:
@@ -226,7 +234,7 @@ def run(once):
         # pra-cek yang terhenti saat worker sebelumnya mati: masukkan lagi ke antrean (idempoten)
         conn.execute("UPDATE pra_rka SET pracek_status='ANTRE' WHERE pracek_status='PROSES'")
         try:
-            if loop(conn, mst, upload_dir, kamus, once):
+            if loop(conn, mst, upload_dir, kamus, once, notif):
                 return
         except psycopg.OperationalError as e:
             # koneksi putus (mis. VPN): sambung ulang; dokumen yang sedang diproses
@@ -241,11 +249,13 @@ def run(once):
                     pass
 
 
-def loop(conn, mst, upload_dir, kamus, once):
+def loop(conn, mst, upload_dir, kamus, once, notif=None):
     """Proses antrean sampai koneksi putus; True bila --once dan antrean habis."""
     while True:
         recover_stale(conn)
         if pracek_pra_rka(conn, mst, kamus):
+            continue
+        if notif and notifikasi.kirim_satu(conn, *notif):
             continue
         doc = claim(conn)
         if doc is None:

@@ -5,6 +5,7 @@ import { apiUser, bacaJson } from "@/lib/api";
 import { audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { bisaEdit, bisaPeriksa, TAHAP } from "@/lib/praRka";
+import { antrekanNotifikasiAlur } from "@/lib/notifikasi";
 import { snapshotPraRka } from "@/lib/praRkaData";
 import { bacaTandaTangan, hashSnapshot, identitasPemeriksa, sha256, TandaTanganInput } from "@/lib/tandaTangan";
 
@@ -28,7 +29,7 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
   const p = Aksi.safeParse(body.data);
   if (!p.success) return NextResponse.json({ message: p.error.issues[0].message }, { status: 422 });
   const { aksi, catatan, catatanBaris = [], tandaTangan } = p.data;
-  const pra = await prisma.praRka.findUnique({ where: { id }, include: { _count: { select: { rincian: true } } } });
+  const pra = await prisma.praRka.findUnique({ where: { id }, include: { _count: { select: { rincian: true } }, skpd: { select: { nama: true } } } });
   if (!pra) return NextResponse.json({ message: "PRA-RKA tidak ditemukan." }, { status: 404 });
 
   let ke: PraRkaStatus;
@@ -89,6 +90,9 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
         },
       });
     }
+    // total dibaca ulang: pengajuan memakai total isian terakhir
+    const kini = await tx.praRka.findUniqueOrThrow({ where: { id }, select: { totalAnggaran: true } });
+    await antrekanNotifikasiAlur(tx, aksi, pra.status, ke, { ...pra, totalAnggaran: kini.totalAnggaran }, versi, catatan);
     if (tahapNama && catatanBaris.length) {
       await tx.praRkaCatatan.createMany({
         data: catatanBaris.map((c) => ({ praRkaId: id, versi, tahap: tahapNama, target: c.target, isi: c.isi, actorId: auth.user.id })),
