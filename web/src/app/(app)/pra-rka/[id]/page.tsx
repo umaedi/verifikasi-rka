@@ -1,3 +1,4 @@
+import { Printer } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlurPersetujuan } from "@/components/pra-rka/AlurPersetujuan";
@@ -40,6 +41,7 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
         crumbs={<><Link href="/pra-rka" className="hover:text-primary">PRA-RKA {data.tahun}</Link> / {data.skpd.nama}</>}
         title={sk ? `${sk.kode} ${sk.uraian}` : data.subKegiatanKode}
         subtitle={<span className="flex flex-wrap items-center gap-2"><Badge tone={st.tone}>{st.label}</Badge><span>{data.skpd.nama}</span>·<span>versi pengajuan {data.versi}</span></span>}
+        action={<Link href={`/cetak/pra-rka/${data.id}`} className="btn btn-outline"><Printer size={16} /> Cetak RKA</Link>}
       />
       <Card title="Alur persetujuan" className="mb-6">
         <AlurPersetujuan status={data.status} tahapRevisi={revisiDari} />

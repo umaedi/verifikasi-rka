@@ -213,6 +213,10 @@ def main():
     cek("gambar tanda tangan tidak dapat dibuka SKPD lain (404)", st == 404)
     cek("halaman detail beserta riwayat tanda tangan terbuka", op.halaman(f"/pra-rka/{pid}")[0] == 200
         and bpk.halaman(f"/pra-rka/{pid}")[0] == 200)
+    cek("cetak RKA terbuka untuk SKPD pemilik & BPKAD", op.halaman(f"/cetak/pra-rka/{pid}")[0] == 200
+        and bpk.halaman(f"/cetak/pra-rka/{pid}")[0] == 200)
+    cek("cetak RKA milik SKPD lain: 404", op2.halaman(f"/cetak/pra-rka/{pid}")[0] == 404)
+    cek("ekspor Excel PRA-RKA", bpk.halaman(f"/api/pra-rka/{pid}/ekspor")[0] == 200)
     ev = db.execute("SELECT event, status FROM notifikasi_outbox WHERE pra_rka_id=%s ORDER BY created_at", (pid,)).fetchall()
     cek("outbox notifikasi per peristiwa alur", [e[0] for e in ev] == [
         "pra_rka.diajukan", "pra_rka.dikembalikan", "pra_rka.diajukan", "pra_rka.diteruskan",
