@@ -101,8 +101,8 @@ def bentuk_doc(conn, pra_id, kamus=None):
            "text_layer": True}
 
     klp = []
-    def tambah(sev, pesan, baris, ref):
-        klp.append({"rule_id": "KLP", "severity": sev, "pesan": pesan, "halaman": "", "baris": baris, "ref": ref, "kode": "",
+    def tambah(sev, pesan, baris, ref, rule="KLP"):
+        klp.append({"rule_id": rule, "severity": sev, "pesan": pesan, "halaman": "", "baris": baris, "ref": ref, "kode": "",
                     "diharapkan": "", "aktual": "", "rujukan": "Kelengkapan isian PRA-RKA", "master_provisional": False,
                     "status": "OPEN"})
     if not rinci:
@@ -133,6 +133,29 @@ def bentuk_doc(conn, pra_id, kamus=None):
         t = (p[kol] or "").strip()
         if t and re.fullmatch(r"[\d.,]+", t):
             tambah("W", f"Target {label} \"{t}\" tanpa satuan (mis. \"{t} Persen\").", label, KOLOM[kol])
+
+    # PAGU (D45): total PRA-RKA sebidang/SKPD (semua status, termasuk ini) <= pagu bidang/SKPD
+    def jumlah(sql, arg):
+        return int(conn.execute(sql, arg).fetchone()["n"] or 0)
+    ps = conn.execute("SELECT nilai FROM pagu_skpd WHERE tahun=%s AND skpd_id=%s", (p["tahun"], p["skpd_id"])).fetchone()
+    lain_skpd = jumlah("SELECT sum(total_anggaran) AS n FROM pra_rka WHERE tahun=%s AND skpd_id=%s AND id<>%s",
+                       (p["tahun"], p["skpd_id"], pra_id))
+    if ps is None:
+        tambah("E", "Pagu SKPD belum ditetapkan BAPPERIDA.", "Pagu", "rincian", "PAGU")
+    elif lain_skpd + total > int(ps["nilai"]):
+        tambah("E", f"Total PRA-RKA SKPD {_rp(lain_skpd + total)} melebihi pagu SKPD {_rp(ps['nilai'])} "
+                    f"(lebih {_rp(lain_skpd + total - int(ps['nilai']))}).", "Pagu", "rincian", "PAGU")
+    if p["bidang_id"] is not None:
+        pb = conn.execute("SELECT b.nama, pb.nilai FROM bidang b LEFT JOIN pagu_bidang pb ON pb.bidang_id=b.id AND pb.tahun=%s "
+                          "WHERE b.id=%s", (p["tahun"], p["bidang_id"])).fetchone()
+        lain = jumlah("SELECT sum(total_anggaran) AS n FROM pra_rka WHERE tahun=%s AND bidang_id=%s AND id<>%s",
+                      (p["tahun"], p["bidang_id"], pra_id))
+        if pb["nilai"] is None:
+            tambah("E", f"Pagu {pb['nama']} belum dibagi Kepala SKPD.", "Pagu", "rincian", "PAGU")
+        elif lain + total > int(pb["nilai"]):
+            tambah("E", f"Total PRA-RKA {pb['nama']} {_rp(lain + total)} melebihi pagu bidang {_rp(pb['nilai'])} "
+                        f"(lebih {_rp(lain + total - int(pb['nilai']))}); kurangi rincian atau minta Kepala SKPD menambah "
+                        "pagu bidang.", "Pagu", "rincian", "PAGU")
 
     if kamus:
         # salah ketik pada isian teks yang diketik SKPD (indikator keluaran dari master tidak diperiksa)

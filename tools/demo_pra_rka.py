@@ -10,7 +10,10 @@ Data demo PRA-RKA untuk presentasi: Dinas Kominfo, sub kegiatan
 
 Isian disimpan lewat API web (login dev operator Kominfo), jadi volume, jumlah, dan total
 dihitung server dan pra-cek dijalankan worker persis seperti di layar.
-Syarat: web & worker berjalan, AUTH_DEV_LOGIN=true, master & SKPD sudah dimuat.
+Syarat: web & worker berjalan, AUTH_DEV_LOGIN=true, master & SKPD sudah dimuat, Dinas Kominfo
+punya bidang (menu Bidang Kepala SKPD), pagu SKPD Kominfo 2027 sudah ditetapkan BAPPERIDA (menu
+Pagu SKPD), dan pagu bidang operator sudah dibagi (menu Pagu Bidang). Untuk keadaan "benar" (total
+Rp840.550.000) pagu bidang minimal sebesar itu agar pra-cek bersih dari Error PAGU.
 
     .venv/bin/python tools/demo_pra_rka.py [--keadaan benar] [--url http://localhost:3000]
 """

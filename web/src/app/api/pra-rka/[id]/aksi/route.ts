@@ -6,6 +6,7 @@ import { audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { bisaEdit, bisaPeriksa, TAHAP } from "@/lib/praRka";
 import { antrekanNotifikasiAlur } from "@/lib/notifikasi";
+import { cekPagu, infoPagu } from "@/lib/pagu";
 import { snapshotPraRka } from "@/lib/praRkaData";
 import { bacaTandaTangan, hashSnapshot, identitasPemeriksa, sha256, TandaTanganInput } from "@/lib/tandaTangan";
 
@@ -40,6 +41,8 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
     if (pra.pracekStatus !== "SELESAI") return NextResponse.json({ message: "Jalankan pra-cek atas isian terakhir sebelum mengajukan." }, { status: 422 });
     const e = (pra.pracek as Pracek)?.jumlah?.E ?? 0;
     if (e > 0) return NextResponse.json({ message: `Pra-cek masih menemukan ${e} Error. Perbaiki dulu sebelum mengajukan.` }, { status: 422 });
+    const salahPagu = cekPagu(await infoPagu(pra), Number(pra.totalAnggaran));
+    if (salahPagu) return NextResponse.json({ message: salahPagu }, { status: 422 });
     if (!pra.penandatanganNip) return NextResponse.json({ message: "Pilih penandatangan (Kepala SKPD) di bagian Penandatangan, simpan, lalu ajukan." }, { status: 422 });
     // revisi kembali ke tahap yang mengembalikan; pengajuan pertama ke BAPPERIDA
     const terakhir = await prisma.praRkaRiwayat.findFirst({ where: { praRkaId: id, aksi: "kembalikan" }, orderBy: { createdAt: "desc" } });

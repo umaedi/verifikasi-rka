@@ -71,6 +71,19 @@ def cek(nama, kondisi, detail=""):
 BIDANG_UJI = "Bidang Uji (test alur)"
 
 
+PAGU_BESAR = 10 ** 13  # pagu uji yang tidak membatasi
+
+
+def pagu_uji(db, skpd, bidang):
+    """Pagu SKPD (hanya bila belum ada; pagu asli BAPPERIDA tidak diubah) & pagu bidang uji.
+    Mengembalikan True bila pagu SKPD dibuat uji ini (dihapus di akhir)."""
+    baru = db.execute("INSERT INTO pagu_skpd (tahun, skpd_id, nilai, catatan, updated_at) VALUES (2027, %s, %s, %s, now()) "
+                      "ON CONFLICT DO NOTHING", (skpd, PAGU_BESAR, "pagu uji (test alur)")).rowcount == 1
+    db.execute("INSERT INTO pagu_bidang (tahun, bidang_id, nilai, updated_at) VALUES (2027, %s, %s, now()) "
+               "ON CONFLICT (tahun, bidang_id) DO UPDATE SET nilai = EXCLUDED.nilai", (bidang, PAGU_BESAR))
+    return baru
+
+
 def bidang_uji(db, skpd):
     """Bidang khusus uji di SKPD (operator wajib punya bidang); dihapus di akhir uji."""
     db.execute("INSERT INTO bidang (skpd_id, nama, urutan) VALUES (%s, %s, -1) ON CONFLICT DO NOTHING", (skpd, BIDANG_UJI))
@@ -142,6 +155,8 @@ def main():
     nip = db.execute("SELECT nip FROM pegawai WHERE skpd_id=%s ORDER BY golongan DESC LIMIT 1", (SKPD_KOMINFO,)).fetchone()[0]
 
     b1, b2 = bidang_uji(db, SKPD_KOMINFO), bidang_uji(db, SKPD_DINKES)
+    pagu_dibuat = [s for s, b in ((SKPD_KOMINFO, b1), (SKPD_DINKES, b2)) if pagu_uji(db, s, b)]
+    db.execute("DELETE FROM pagu_bidang WHERE bidang_id=%s", (b1,))  # diisi lagi setelah uji "pagu belum dibagi"
     op, op2 = Sesi(base, "operator_skpd", SKPD_KOMINFO, b1), Sesi(base, "operator_skpd", SKPD_DINKES, b2)
     bap, bpk = Sesi(base, "verifikator_bapperida"), Sesi(base, "verifikator_bpkad")
 
@@ -150,6 +165,9 @@ def main():
     _, d = op2.api("GET", f"/api/master/sub-kegiatan?q={SUB}")
     cek("operator Dinkes tidak mendapat kode bidang 2.16", all(not x["kode"].startswith("2.16") for x in d["data"]))
 
+    st, d = op.api("POST", "/api/pra-rka", {"subKegiatanKode": SUB})
+    cek("buat PRA-RKA sebelum pagu bidang dibagi ditolak (422)", st == 422 and "belum dibagi" in d.get("message", ""), (st, d))
+    pagu_uji(db, SKPD_KOMINFO, b1)
     st, d = op.api("POST", "/api/pra-rka", {"subKegiatanKode": SUB})
     cek("buat PRA-RKA", st == 201, d)
     pid = d["id"]
@@ -179,6 +197,14 @@ def main():
     st, _ = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan"})
     cek("ajukan tanpa pra-cek ditolak (422)", st == 422)
 
+    db.execute("UPDATE pagu_bidang SET nilai=1000000 WHERE bidang_id=%s", (b1,))
+    op.api("POST", f"/api/pra-rka/{pid}/pracek")
+    d = tunggu_pracek(op, pid)
+    pg = [t for t in d["pracek"]["temuan"] if t["rule_id"] == "PAGU"]
+    cek("pra-cek: total melebihi pagu bidang -> Error PAGU (menuju rincian)",
+        pg and pg[0]["severity"] == "E" and pg[0].get("kolom") == "rincian", d["pracek"]["temuan"])
+    db.execute("UPDATE pagu_bidang SET nilai=%s WHERE bidang_id=%s", (PAGU_BESAR, b1))
+
     op.api("POST", f"/api/pra-rka/{pid}/pracek")
     d = tunggu_pracek(op, pid)
     rules = {(t["severity"], t["rule_id"]) for t in d["pracek"]["temuan"]}
@@ -191,6 +217,11 @@ def main():
     cek("tanda tangan terlalu pendek ditolak (422)", st == 422)
     st, _ = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan", "tandaTangan": {"png": "data:image/png;base64,QUJDRA==", "titik": 99}})
     cek("tanda tangan bukan PNG ditolak (422)", st == 422)
+    # pagu diturunkan setelah pra-cek bersih: server tetap menolak saat ajukan
+    db.execute("UPDATE pagu_bidang SET nilai=1000000 WHERE bidang_id=%s", (b1,))
+    st, d = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan", "tandaTangan": TTD})
+    cek("ajukan melebihi pagu bidang ditolak server (422)", st == 422 and "melebihi pagu bidang" in d.get("message", ""), (st, d))
+    db.execute("UPDATE pagu_bidang SET nilai=%s WHERE bidang_id=%s", (PAGU_BESAR, b1))
     st, d = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan", "tandaTangan": TTD})
     cek("ajukan -> BAPPERIDA", st == 200 and d["status"] == "DIAJUKAN_BAPPERIDA", d)
     st, _ = op.unggah(f"/api/pra-rka/{pid}/pencocokan", "sipd.pdf", b"%PDF-1.4\n%%EOF\n")
@@ -307,6 +338,8 @@ def main():
     # bersihkan: PRA-RKA uji & bidang uji (akun dev kehilangan bidangnya; login berikutnya memilih ulang)
     db.execute("DELETE FROM pra_rka WHERE sub_kegiatan_kode=%s", (SUB,))
     db.execute("DELETE FROM bidang WHERE nama=%s AND NOT EXISTS (SELECT 1 FROM pra_rka WHERE bidang_id=bidang.id)", (BIDANG_UJI,))
+    for skpd in pagu_dibuat:  # pagu bidang uji ikut terhapus bersama bidangnya (cascade)
+        db.execute("DELETE FROM pagu_skpd WHERE tahun=2027 AND skpd_id=%s AND catatan=%s", (skpd, "pagu uji (test alur)"))
     print(f"\n{'SEMUA LULUS' if not gagal else f'{gagal} GAGAL'}  (PRA-RKA uji {pid} sudah dihapus)")
     sys.exit(1 if gagal else 0)
 

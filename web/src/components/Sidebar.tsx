@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpenCheck, Building2, ClipboardList, Database, FilePlus2, FileSearch, FileUp, KeyRound, LayoutDashboard, LogOut, Users } from "lucide-react";
+import { BookOpenCheck, Building2, Wallet, ClipboardList, Database, FilePlus2, FileSearch, FileUp, KeyRound, LayoutDashboard, LogOut, Users } from "lucide-react";
 import type { Role } from "@/generated/prisma/enums";
 
 type Item = { href: string; label: string; icon: typeof LayoutDashboard; peran: readonly Role[] };
@@ -18,9 +18,16 @@ const MENU: Grup[] = [
       { href: "/", label: "Beranda", icon: LayoutDashboard, peran: SEMUA },
       { href: "/pra-rka", label: "Daftar PRA-RKA", icon: ClipboardList, peran: SEMUA },
       { href: "/pra-rka/baru", label: "Susun PRA-RKA", icon: FilePlus2, peran: ["operator_skpd"] },
+      { href: "/pagu", label: "Pagu SKPD", icon: Wallet, peran: ["verifikator_bapperida", "admin"] },
     ],
   },
-  { header: "SKPD", items: [{ href: "/bidang", label: "Bidang", icon: Building2, peran: ["kepala_skpd"] }] },
+  {
+    header: "SKPD",
+    items: [
+      { href: "/pagu-bidang", label: "Pagu Bidang", icon: Wallet, peran: ["kepala_skpd"] },
+      { href: "/bidang", label: "Bidang", icon: Building2, peran: ["kepala_skpd"] },
+    ],
+  },
   {
     header: "Verifikasi SIPD",
     items: [
@@ -54,7 +61,7 @@ export function Sidebar({ role, pengguna }: {
     href === "/" ? path === "/"
       : href === "/pra-rka" ? path === "/pra-rka" || (path.startsWith("/pra-rka/") && path !== "/pra-rka/baru")
       : href === "/verifikasi" ? path.startsWith("/verifikasi") || path.startsWith("/dokumen")
-      : path.startsWith(href);
+      : path === href || path.startsWith(`${href}/`);
   const inisial = pengguna.nama.split(" ").map((s) => s[0]).slice(0, 2).join("").toUpperCase();
 
   return (

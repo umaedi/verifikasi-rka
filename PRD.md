@@ -23,7 +23,7 @@
 | 0.3.2 | 2026-11-05 | Kalibrasi VR-17 dan batas potongan skor per rule (D24)                                                                                                                                                                                                                                                                                       |
 | 0.4   | 2026-11-05 | **Alur baru dari BPKAD**: aplikasi menjadi tempat menyusun & menyetujui **PRA-RKA** (SKPD → BAPPERIDA → BPKAD) sebelum input SIPD (D25–D34). Modul A PRA-RKA (FR-10..FR-18) + Modul B verifikasi cetakan SIPD; peran baru; data SKPD & pegawai dari SIAPTUBA; rule KLP; data model, layar, arsitektur, dan rencana rilis diperbarui          |
 | 0.5   | 2026-11-09 | **P4 selesai + tanda tangan + notifikasi**: tanda tangan kanvas Kepala SKPD (ajukan) & pemeriksa (setujui) terikat SHA-256 versi (FR-19, D35–D36); notifikasi push lewat endpoint HMAC SIAPTUBA + outbox (FR-20, D37); cetak/ekspor mengikuti cetakan SIPD murni (FR-15, D38); pencocokan cetakan SIPD (FR-16, D39); pertanyaan terbuka 4–8 dijawab (D40) |
-| 0.6   | 2026-11-10 | **Masukan demo Kabid Anggaran BPKAD**: temuan pra-cek menuju kolom isian & keterangan kode rekening Kepmendagri saat memilih rekening (D46); **akun lokal** NIP + kata sandi dikelola admin, SSO tidak dipakai untuk saat ini (FR-21, D41); SKPD & bidang dikelola aplikasi (D43); peran Kepala Bidang & Kepala SKPD, hak lihat per bidang (FR-14, D42); Kepala SKPD mengelola bidang SKPD-nya (D47). Ditetapkan, belum diterapkan: alur Kabid → Kadis → BAPPERIDA → BPKAD tanpa bulk (D44), pagu SKPD dari BAPPERIDA dibagi per bidang (D45) |
+| 0.6   | 2026-11-10 | **Masukan demo Kabid Anggaran BPKAD**: temuan pra-cek menuju kolom isian & keterangan kode rekening Kepmendagri saat memilih rekening (D46); **akun lokal** NIP + kata sandi dikelola admin, SSO tidak dipakai untuk saat ini (FR-21, D41); SKPD & bidang dikelola aplikasi (D43); peran Kepala Bidang & Kepala SKPD, hak lihat per bidang (FR-14, D42); Kepala SKPD mengelola bidang SKPD-nya (D47). Pagu SKPD dari BAPPERIDA dibagi Kepala SKPD per bidang, rule PAGU (FR-17, D45). Ditetapkan, belum diterapkan: alur Kabid → Kadis → BAPPERIDA → BPKAD tanpa bulk (D44) |
 
 ---
 
@@ -348,10 +348,15 @@ FR-01..FR-09 = Modul B (verifikasi cetakan SIPD). FR-10..FR-20 = Modul A (PRA-RK
 - Hasil `SESUAI` (tanpa E) atau `TIDAK_SESUAI` beserta tabel selisih PRA-RKA vs SIPD; cetakan yang tidak terbaca utuh → `GAGAL` dengan alasan. Notifikasi ke operator, dan ke BPKAD bila berbeda.
 - Diuji dengan cetakan PRA-RKA (tata letak identik SIPD murni) → SESUAI; korpus RKA/DPA nyata tetap 31/31. Perlu dikonfirmasi ulang dengan cetakan SIPD murni TA 2027 asli saat tersedia.
 
-### FR-17 Pagu indikatif & indikator Renja (P3)
+### FR-17 Pagu SKPD & bidang ✅ (indikator Renja: P3)
 
-- Pagu indikatif per SKPD/sub kegiatan (KUA-PPAS) dari BAPPERIDA/TAPD; peringatan/blokir bila total PRA-RKA melebihi pagu.
-- Indikator capaian program & hasil kegiatan dipilih dari data Renstra/Renja (menggantikan input manual).
+- **BAPPERIDA** menetapkan pagu per SKPD per tahun (`/pagu`, semua SKPD dalam satu tabel, dengan catatan dasar penetapan); setiap perubahan tercatat di audit log (nilai sebelum & sesudah). Pagu yang sudah dibagi/dipakai tidak dapat dikosongkan; bila diturunkan di bawah pembagian/pemakaian, nilai tetap disimpan dengan peringatan (D45).
+- **Kepala SKPD** membagi pagu ke bidang (`/pagu-bidang`), disimpan sekaligus; total pembagian ≤ pagu SKPD (dicek di browser dan server). Bidang yang sudah punya PRA-RKA tidak dapat dikosongkan pagunya.
+- Operator baru dapat **membuat** PRA-RKA setelah pagu SKPD ditetapkan dan pagu bidangnya dibagi.
+- Rule pra-cek **PAGU** (Error, menuju bagian rincian): pagu belum ada, atau total PRA-RKA sebidang/SKPD (semua status, termasuk draft) melebihi pagunya. **Ajukan** memeriksa ulang di server. Total di bawah pagu diperbolehkan.
+- Sisa pagu ditampilkan di beranda (operator, kepala bidang, kepala SKPD), halaman Susun PRA-RKA, dan kartu ringkasan PRA-RKA (dihitung langsung dari isian yang belum disimpan).
+- PRA-RKA lama tanpa bidang dihitung ke pagu SKPD saja.
+- Belum: impor pagu dari Excel; indikator capaian program & hasil dari data Renstra/Renja (menggantikan input manual, P3).
 
 ### FR-18 Standar harga (P6)
 
@@ -707,7 +712,7 @@ Definisi selesai (DoD) Modul B: 20 dokumen uji (10 patuh, 10 bermasalah) diverif
 | D42 | Hak lihat PRA-RKA **per bidang**; Kepala SKPD melihat seluruh bidang SKPD-nya | ✅ diterapkan (2026-11-10) |
 | D43 | SKPD & bidang dikelola aplikasi (admin); sinkron SIAPTUBA hanya menambah SKPD baru | ✅ diterapkan (2026-11-10) |
 | D44 | Alur: operator bidang → **Kepala Bidang** (setujui) → **Kepala SKPD** (setujui) → langsung BAPPERIDA → BPKAD; **tanpa pengajuan bulk**; persetujuan tercatat di riwayat; PRA-RKA yang dikembalikan dari tahap mana pun kembali ke operator dan disetujui ulang Kabid lalu Kadis; persetujuan di SIAPTUBA ditunda (fokus web) | ⏳ ditetapkan (2026-11-10), belum diterapkan |
-| D45 | Pagu SKPD ditetapkan BAPPERIDA sebelum SKPD menyusun; Kepala SKPD membagi pagu ke bidang dan dapat mengubah pembagiannya; total PRA-RKA boleh kurang dari pagu, tidak boleh lebih (syarat "teralokasi semua" dihapus); menggantikan penundaan P3 di D40 | ⏳ ditetapkan (2026-11-10), belum diterapkan |
+| D45 | Pagu SKPD ditetapkan BAPPERIDA sebelum SKPD menyusun; Kepala SKPD membagi pagu ke bidang dan dapat mengubah pembagiannya; total PRA-RKA boleh kurang dari pagu, tidak boleh lebih (syarat "teralokasi semua" dihapus); menggantikan penundaan P3 di D40 | ✅ diterapkan (2026-11-10) |
 | D46 | Temuan pra-cek dapat diklik menuju kolom isiannya; pilihan kode rekening menampilkan keterangan Kepmendagri 050-5889 ("Digunakan untuk mencatat …") & dikelompokkan per rincian objek | ✅ diterapkan (2026-11-10) |
 | D47 | **Kepala SKPD** menambah & mengelola bidang SKPD-nya sendiri (SKPD paling paham strukturnya); admin tetap dapat mengelola bidang semua SKPD; akun pengguna tetap dibuat admin | ✅ diterapkan (2026-11-10) |
 

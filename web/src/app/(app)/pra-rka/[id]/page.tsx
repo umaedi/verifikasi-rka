@@ -11,6 +11,7 @@ import { waktu } from "@/lib/format";
 import { PERAN_LABEL } from "@/lib/peran";
 import { bisaEdit, bisaLihat, bisaPeriksa, milikOperator, STATUS_PRA_RKA, TAHAP } from "@/lib/praRka";
 import { muatPraRka } from "@/lib/praRkaData";
+import { infoPagu } from "@/lib/pagu";
 import { identitasPemeriksa } from "@/lib/tandaTangan";
 
 export const metadata = { title: "PRA-RKA" };
@@ -65,6 +66,7 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
         pegawai={pegawai}
         catatan={catatan.map((c) => ({ id: c.id, target: c.target, isi: c.isi, tahap: c.tahap, versi: c.versi }))}
         penandaPemeriksa={periksa ? await identitasPemeriksa(prisma, user) : null}
+        pagu={await infoPagu({ id: data.id, tahun: data.tahun, skpdId: data.skpd.id, bidangId: data.ref.bidangId })}
       />
 
       {data.status === "DISETUJUI" && (

@@ -73,6 +73,7 @@ def main():
 
     def bersihkan():
         db.execute("DELETE FROM pra_rka WHERE bidang_id IN (SELECT id FROM bidang WHERE nama = ANY(%s))", (BIDANG,))
+        db.execute("DELETE FROM pagu_skpd WHERE tahun=2027 AND catatan='pagu uji (uji akses)'")
         db.execute("DELETE FROM users WHERE nip LIKE '99990000000000000%%'")
         db.execute("DELETE FROM bidang WHERE nama = ANY(%s)", (BIDANG,))
 
@@ -85,10 +86,20 @@ def main():
         db.execute("INSERT INTO users (nip, nama, role, skpd_id, bidang_id, password_hash) VALUES (%s, %s, %s, %s, %s, %s)",
                    (nip, f"{k} (uji otomatis)", role, KOMINFO, b, hash_sandi(SANDI)))
     db.execute("DELETE FROM pra_rka WHERE sub_kegiatan_kode=%s AND skpd_id=%s AND tahun=2027", (SUB, KOMINFO))
+
+    def pagu():
+        """Pagu SKPD (hanya bila belum ada) & pagu kedua bidang uji."""
+        db.execute("INSERT INTO pagu_skpd (tahun, skpd_id, nilai, catatan, updated_at) VALUES (2027, %s, %s, 'pagu uji (uji akses)', now()) "
+                   "ON CONFLICT DO NOTHING", (KOMINFO, 10 ** 13))
+        for b in bid:
+            db.execute("INSERT INTO pagu_bidang (tahun, bidang_id, nilai, updated_at) VALUES (2027, %s, %s, now())", (b, 10 ** 12))
     try:
         s = {k: Sesi(base, nip) for k, (nip, *_) in akun.items()}
         for k, v in s.items():
             cek(f"login {k} -> beranda", v.akhir.rstrip("/") == base, v.akhir)
+        st, d = s["opA"].api("POST", "/api/pra-rka", {"subKegiatanKode": SUB})
+        cek("tanpa pagu bidang: PRA-RKA belum dapat dibuat (422)", st == 422 and "agu" in d.get("message", ""), (st, d))
+        pagu()
         st, d = s["opA"].api("POST", "/api/pra-rka", {"subKegiatanKode": SUB})
         cek("operator bidang A membuat PRA-RKA", st == 201, (st, d))
         pid = d.get("id")
@@ -96,8 +107,14 @@ def main():
         for k, harap in (("opA", 200), ("opB", 404), ("kabidA", 200), ("kadis", 200)):
             st, _ = s[k].get(f"/pra-rka/{pid}")
             cek(f"{k} membuka detail -> {harap}", st == harap, st)
-        st, _ = Sesi(base, dev="verifikator_bapperida").get(f"/pra-rka/{pid}")
+        bap = Sesi(base, dev="verifikator_bapperida")
+        st, _ = bap.get(f"/pra-rka/{pid}")
         cek("BAPPERIDA tidak melihat Draft", st == 404, st)
+        for k, sesi, path, harap in (("BAPPERIDA", bap, "/pagu", 200), ("opA", s["opA"], "/pagu", 404),
+                                     ("kadis", s["kadis"], "/pagu-bidang", 200), ("kabidA", s["kabidA"], "/pagu-bidang", 404),
+                                     ("kadis", s["kadis"], "/bidang", 200), ("opA", s["opA"], "/bidang", 404)):
+            st, _ = sesi.get(path)
+            cek(f"{k} membuka {path} -> {harap}", st == harap, st)
         for k, harap in (("opA", True), ("opB", False), ("kabidA", True), ("kadis", True)):
             _, html = s[k].get("/pra-rka")
             cek(f"daftar {k} {'memuat' if harap else 'tanpa'} PRA-RKA itu", (pid in html) == harap)

@@ -18,6 +18,13 @@ export async function POST(req: NextRequest) {
   if (!bidang || bidang.skpdId !== skpd.id || !bidang.aktif) {
     return NextResponse.json({ message: "Akun operator belum dikaitkan dengan bidang aktif di SKPD-nya. Hubungi admin." }, { status: 422 });
   }
+  // pagu (D45): SKPD baru dapat menyusun setelah BAPPERIDA menetapkan pagu dan Kepala SKPD membaginya
+  const [paguSkpd, paguBidang] = await Promise.all([
+    prisma.paguSkpd.findUnique({ where: { tahun_skpdId: { tahun: TAHUN_PRA_RKA, skpdId: skpd.id } } }),
+    prisma.paguBidang.findUnique({ where: { tahun_bidangId: { tahun: TAHUN_PRA_RKA, bidangId: bidang.id } } }),
+  ]);
+  if (!paguSkpd) return NextResponse.json({ message: `Pagu ${skpd.nama} tahun ${TAHUN_PRA_RKA} belum ditetapkan BAPPERIDA.` }, { status: 422 });
+  if (!paguBidang) return NextResponse.json({ message: `Pagu ${bidang.nama} belum dibagi Kepala SKPD.` }, { status: 422 });
   const body = await bacaJson(req);
   if (body.error) return body.error;
   const p = Baru.safeParse(body.data);

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { SignaturePad, type TandaTangan } from "@/components/SignaturePad";
 import { Badge, Card, SeverityBadge } from "@/components/ui";
 import { rupiah } from "@/lib/format";
+import type { InfoPagu } from "@/lib/pagu";
 import type { PracekView, PraRkaView } from "@/lib/praRkaData";
 import { kolomTemuan, sorotKolom } from "@/lib/sorotKolom";
 import { type Catatan, isianAwal, type Isian, PraRkaForm, totalIsian } from "./PraRkaForm";
@@ -24,7 +25,30 @@ function payload(i: Isian) {
   };
 }
 
-export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, pegawai, catatan, penandaPemeriksa }: {
+/** Pagu bidang & SKPD dengan total isian yang sedang diedit (belum tersimpan pun dihitung). */
+function RingkasPagu({ pagu, total }: { pagu: InfoPagu; total: number }) {
+  const baris = (label: string, nilai: number | null, pakaiLain: number) => {
+    if (nilai == null) return <p className="text-xs text-warning-ink">{label}: belum ditetapkan</p>;
+    const sisa = nilai - pakaiLain - total;
+    return (
+      <div className="text-xs">
+        <div className="flex justify-between gap-2"><span className="text-muted">{label}</span><span className="font-semibold text-heading">{rupiah(nilai)}</span></div>
+        <div className="flex justify-between gap-2"><span className="text-muted">PRA-RKA lain</span><span>{rupiah(pakaiLain)}</span></div>
+        <div className={`flex justify-between gap-2 font-semibold ${sisa < 0 ? "text-danger-ink" : "text-success-ink"}`}>
+          <span>{sisa < 0 ? "Melebihi pagu" : "Sisa setelah PRA-RKA ini"}</span><span>{rupiah(Math.abs(sisa))}</span>
+        </div>
+      </div>
+    );
+  };
+  return (
+    <div className="mt-3 space-y-2 border-t border-line pt-3">
+      {pagu.bidangNama && baris(`Pagu ${pagu.bidangNama}`, pagu.paguBidang, pagu.terpakaiBidangLain)}
+      {baris("Pagu SKPD", pagu.paguSkpd, pagu.terpakaiSkpdLain)}
+    </div>
+  );
+}
+
+export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, pegawai, catatan, penandaPemeriksa, pagu }: {
   data: PraRkaView;
   bisaEdit: boolean;
   bisaPeriksa: boolean;
@@ -32,6 +56,7 @@ export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, pegawai, cat
   pegawai: { nip: string; namaLengkap: string; jabatan: string | null }[];
   catatan: Catatan[];
   penandaPemeriksa: { nama: string; nip: string | null; jabatan: string | null } | null;
+  pagu: InfoPagu;
 }) {
   const router = useRouter();
   const [isian, setIsianRaw] = useState<Isian>(() => isianAwal(data));
@@ -116,6 +141,7 @@ export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, pegawai, cat
           <p className="text-xs text-muted">Total anggaran</p>
           <p className="text-2xl font-bold text-heading">{rupiah(totalIsian(isian))}</p>
           <p className="mt-1 text-xs text-muted">{isian.rincian.length} item belanja</p>
+          <RingkasPagu pagu={pagu} total={totalIsian(isian)} />
           {ubah && <p className="mt-3 rounded bg-warning-soft px-3 py-2 text-xs text-warning-ink">Ada perubahan yang belum disimpan.</p>}
           {pesan && (
             <p className={`mt-3 rounded px-3 py-2 text-xs ${pesan.ok ? "bg-success-soft text-success-ink" : "bg-danger-soft text-danger-ink"}`}>{pesan.teks}</p>
