@@ -1,27 +1,38 @@
-# Deployment on-prem (PRD D5). PostgreSQL berada di server terpisah (DATABASE_URL di .env).
+# Deployment on-prem (PRD D5). PostgreSQL berada di luar compose (DATABASE_URL di .env;
+# di main-server: container postgres_db pada jaringan "proxy").
 # Sebelum menjalankan pertama kali: migrasi skema & impor master (README §Deployment).
+# Web tidak membuka port host: Nginx Proxy Manager (jaringan "proxy") meneruskan
+# verifikasi-rka.tulangbawangkab.go.id ke verifikasi-rka-web:3000.
 services:
   web:
     build: ./web
+    container_name: verifikasi-rka-web
     env_file: .env
     environment:
       UPLOAD_DIR: /data/uploads
     volumes:
       - uploads:/data/uploads
-    ports:
-      - "3000:3000"
+    networks:
+      - proxy
     restart: unless-stopped
 
   worker:
     build:
       context: .
       dockerfile: worker/Dockerfile
+    container_name: verifikasi-rka-worker
     env_file: .env
     environment:
       UPLOAD_DIR: /data/uploads
     volumes:
       - uploads:/data/uploads
+    networks:
+      - proxy
     restart: unless-stopped
 
 volumes:
   uploads:
+
+networks:
+  proxy:
+    external: true

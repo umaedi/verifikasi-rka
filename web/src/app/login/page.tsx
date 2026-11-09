@@ -42,7 +42,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         {dev && (
           <form action="/auth/dev" method="post" className="mt-6 border-t border-dashed border-line pt-5">
             <p className="label">Login pengembangan</p>
-            <p className="mb-3 text-xs text-muted">Aktif karena AUTH_DEV_LOGIN=true. Tidak tersedia di production.</p>
+            <p className="mb-3 text-xs text-muted">Aktif karena AUTH_DEV_LOGIN=true. Hanya untuk pengembangan dan server uji coba.</p>
             <div className="space-y-2">
               <select name="role" className="input" defaultValue="operator_skpd">
                 <option value="operator_skpd">Operator SKPD</option>
