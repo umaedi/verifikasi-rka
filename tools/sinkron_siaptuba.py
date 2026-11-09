@@ -155,7 +155,8 @@ def pegawai_dummy(skpd_list):
             nips.add(nip)
             nama, lengkap = nama_dummy(rng, senior)
             out.append({"nip": nip, "nama": nama, "nama_lengkap": lengkap, "jabatan": jabatan,
-                        "pangkat": PANGKAT[gol], "golongan": gol, "skpd_id": s["id"], "dummy": True})
+                        "pangkat": PANGKAT[gol], "golongan": gol, "skpd_id": s["id"], "siaptuba_user_id": None,
+                        "dummy": True})
     return out
 
 
@@ -173,7 +174,7 @@ def main():
                   "FROM bpkad_skpds ORDER BY urutan, id")
         skpd = c.fetchall()
         c.execute("SELECT nip, nama, namalengkap, gelardepan, gelarbelakang, jabatannama, pangkat, "
-                  "golruangnama, skpdnama FROM profiles")
+                  "golruangnama, skpdnama, user_id FROM profiles")
         profiles = c.fetchall()
     src.close()
     if not skpd:
@@ -189,7 +190,8 @@ def main():
     pegawai = [{"nip": p["nip"], "nama": p["nama"],
                 "nama_lengkap": p["namalengkap"] or " ".join(x for x in (p["gelardepan"], p["nama"], p["gelarbelakang"]) if x),
                 "jabatan": p["jabatannama"], "pangkat": p["pangkat"], "golongan": p["golruangnama"],
-                "skpd_id": by_nama.get(norm(p["skpdnama"])), "dummy": False} for p in profiles]
+                "skpd_id": by_nama.get(norm(p["skpdnama"])),
+                "siaptuba_user_id": str(p["user_id"]) if p["user_id"] else None, "dummy": False} for p in profiles]
     if not pegawai:
         if not args.dummy:
             raise SystemExit("Tabel profiles SIAPTUBA kosong. Isi data pegawai di SIAPTUBA, "
@@ -209,11 +211,12 @@ def main():
                  s["status"], s["urutan"], now))
         # pegawai disalin ulang penuh: data SIAPTUBA adalah sumber kebenaran
         cur.execute("DELETE FROM pegawai")
-        with cur.copy("COPY pegawai (nip, nama, nama_lengkap, jabatan, pangkat, golongan, skpd_id, dummy, sinkron_at) "
+        with cur.copy("COPY pegawai (nip, nama, nama_lengkap, jabatan, pangkat, golongan, skpd_id, siaptuba_user_id, dummy, "
+                      "sinkron_at) "
                       "FROM STDIN") as cp:
             for p in pegawai:
                 cp.write_row([p["nip"], p["nama"], p["nama_lengkap"], p["jabatan"], p["pangkat"], p["golongan"],
-                              p["skpd_id"], p["dummy"], now])
+                              p["skpd_id"], p["siaptuba_user_id"], p["dummy"], now])
     print(f"SKPD: {len(skpd)} ({len(kosong)} dengan kode dummy) | pegawai: {len(pegawai)} "
           f"({sum(p['dummy'] for p in pegawai)} dummy, {sum(1 for p in pegawai if p['skpd_id'] is None)} tanpa SKPD)")
 

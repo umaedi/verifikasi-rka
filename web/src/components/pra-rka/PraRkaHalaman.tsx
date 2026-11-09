@@ -3,6 +3,7 @@
 import { CheckCircle2, CircleAlert, Loader2, Play, Save, Send, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { SignaturePad, type TandaTangan } from "@/components/SignaturePad";
 import { Badge, Card, SeverityBadge } from "@/components/ui";
 import { rupiah } from "@/lib/format";
 import type { PracekView, PraRkaView } from "@/lib/praRkaData";
@@ -22,13 +23,14 @@ function payload(i: Isian) {
   };
 }
 
-export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, pegawai, catatan }: {
+export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, pegawai, catatan, penandaPemeriksa }: {
   data: PraRkaView;
   bisaEdit: boolean;
   bisaPeriksa: boolean;
   tahap: string | null;
   pegawai: { nip: string; namaLengkap: string; jabatan: string | null }[];
   catatan: Catatan[];
+  penandaPemeriksa: { nama: string; nip: string | null; jabatan: string | null } | null;
 }) {
   const router = useRouter();
   const [isian, setIsianRaw] = useState<Isian>(() => isianAwal(data));
@@ -39,6 +41,7 @@ export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, pegawai, cat
   const [pesan, setPesan] = useState<{ ok: boolean; teks: string } | null>(null);
   const [pracekStatus, setPracekStatus] = useState(data.pracekStatus);
   const [pracek, setPracek] = useState<PracekView | null>(data.pracek);
+  const [ttd, setTtd] = useState<TandaTangan | null>(null);
 
   const setIsian = (f: (i: Isian) => Isian) => { setIsianRaw(f); setUbah(true); };
 
@@ -85,7 +88,8 @@ export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, pegawai, cat
   async function aksi(nama: "ajukan" | "setujui" | "kembalikan") {
     const catatanBaris = Object.entries(catatanBaru).filter(([, v]) => v.trim()).map(([target, isi]) => ({ target, isi }));
     const r = await panggil(nama, `/api/pra-rka/${data.id}/aksi`, {
-      method: "POST", body: JSON.stringify({ aksi: nama, catatan: catatanUmum, catatanBaris }),
+      method: "POST",
+      body: JSON.stringify({ aksi: nama, catatan: catatanUmum, catatanBaris, ...(nama !== "kembalikan" && ttd ? { tandaTangan: ttd } : {}) }),
     });
     if (r) {
       setCatatanBaru({});
@@ -95,7 +99,9 @@ export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, pegawai, cat
   }
 
   const e = pracek?.jumlah.E ?? 0;
-  const bisaAjukan = bisaEdit && !ubah && pracekStatus === "SELESAI" && e === 0 && isian.rincian.length > 0;
+  const siapAjukan = bisaEdit && !ubah && pracekStatus === "SELESAI" && e === 0 && isian.rincian.length > 0;
+  const kepala = pegawai.find((p) => p.nip === data.penandatanganNip) ?? null;
+  const bisaAjukan = siapAjukan && !!kepala && !!ttd;
 
   return (
     <div className="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -121,10 +127,22 @@ export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, pegawai, cat
               <button onClick={jalankanPracek} disabled={!!sibuk || pracekStatus === "ANTRE" || pracekStatus === "PROSES"} className="btn btn-outline justify-center">
                 {sibuk === "pracek" || pracekStatus === "ANTRE" || pracekStatus === "PROSES" ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />} Pra-cek
               </button>
+              {siapAjukan && (
+                kepala ? (
+                  <div className="mt-2">
+                    <p className="mb-1 text-xs text-muted">Tanda tangan Kepala SKPD</p>
+                    <SignaturePad onChange={setTtd} disabled={!!sibuk} />
+                    <p className="text-xs"><b className="text-heading">{kepala.namaLengkap}</b><br /><span className="text-muted">NIP {kepala.nip}{kepala.jabatan ? ` · ${kepala.jabatan}` : ""}</span></p>
+                  </div>
+                ) : (
+                  <p className="rounded bg-warning-soft px-3 py-2 text-xs text-warning-ink">Pilih penandatangan (Kepala SKPD) di bagian Penandatangan lalu simpan sebelum mengajukan.</p>
+                )
+              )}
               <button onClick={() => aksi("ajukan")} disabled={!!sibuk || !bisaAjukan} className="btn btn-primary justify-center">
                 {sibuk === "ajukan" ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Ajukan
               </button>
-              {!bisaAjukan && <p className="text-xs text-muted">Ajukan aktif setelah isian disimpan dan pra-cek bersih dari Error.</p>}
+              {!siapAjukan && <p className="text-xs text-muted">Ajukan aktif setelah isian disimpan dan pra-cek bersih dari Error.</p>}
+              {siapAjukan && kepala && !ttd && <p className="text-xs text-muted">Bubuhkan tanda tangan Kepala SKPD untuk mengaktifkan Ajukan.</p>}
             </div>
           )}
         </Card>
@@ -161,14 +179,21 @@ export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, pegawai, cat
               {Object.keys(catatanBaru).length > 0 && <> <Badge tone="danger">{Object.keys(catatanBaru).length} catatan bagian</Badge></>}
             </p>
             <textarea value={catatanUmum} onChange={(e) => setCatatanUmum(e.target.value)} rows={4} className="input mb-3" placeholder="Catatan umum (wajib bila dikembalikan tanpa catatan bagian)" />
+            <p className="mb-1 text-xs text-muted">Tanda tangan persetujuan</p>
+            <SignaturePad onChange={setTtd} disabled={!!sibuk} />
+            {penandaPemeriksa && (
+              <p className="mb-3 text-xs"><b className="text-heading">{penandaPemeriksa.nama}</b><br />
+                <span className="text-muted">{penandaPemeriksa.nip ? `NIP ${penandaPemeriksa.nip}` : "Akun tanpa data pegawai"}{penandaPemeriksa.jabatan ? ` · ${penandaPemeriksa.jabatan}` : ""}</span></p>
+            )}
             <div className="grid grid-cols-2 gap-2">
               <button onClick={() => aksi("kembalikan")} disabled={!!sibuk} className="btn btn-outline justify-center hover:!border-danger hover:!text-danger-ink">
                 {sibuk === "kembalikan" ? <Loader2 size={16} className="animate-spin" /> : <Undo2 size={16} />} Kembalikan
               </button>
-              <button onClick={() => aksi("setujui")} disabled={!!sibuk} className="btn btn-primary justify-center">
+              <button onClick={() => aksi("setujui")} disabled={!!sibuk || !ttd} title={ttd ? undefined : "Tanda tangan dulu"} className="btn btn-primary justify-center">
                 {sibuk === "setujui" ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />} Setujui
               </button>
             </div>
+            {!ttd && <p className="mt-2 text-xs text-muted">Setujui aktif setelah tanda tangan dibubuhkan. Kembalikan tidak memerlukan tanda tangan.</p>}
           </Card>
         )}
       </aside>

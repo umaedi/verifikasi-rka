@@ -6,12 +6,15 @@ import { audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { bisaEdit, bisaPeriksa, TAHAP } from "@/lib/praRka";
 import { snapshotPraRka } from "@/lib/praRkaData";
+import { bacaTandaTangan, hashSnapshot, identitasPemeriksa, sha256, TandaTanganInput } from "@/lib/tandaTangan";
 
 const Aksi = z.object({
   aksi: z.enum(["ajukan", "setujui", "kembalikan"]),
   catatan: z.string().trim().max(2000).optional(),
   // catatan pemeriksa per bagian: umum | header | indikator | rincian:<id>
   catatanBaris: z.array(z.object({ target: z.string().max(80), isi: z.string().trim().min(1).max(2000) })).max(200).optional(),
+  // wajib untuk ajukan (Kepala SKPD) dan setujui (pemeriksa)
+  tandaTangan: TandaTanganInput.optional(),
 });
 
 type Pracek = { jumlah?: { E: number } } | null;
@@ -24,7 +27,7 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
   if (body.error) return body.error;
   const p = Aksi.safeParse(body.data);
   if (!p.success) return NextResponse.json({ message: p.error.issues[0].message }, { status: 422 });
-  const { aksi, catatan, catatanBaris = [] } = p.data;
+  const { aksi, catatan, catatanBaris = [], tandaTangan } = p.data;
   const pra = await prisma.praRka.findUnique({ where: { id }, include: { _count: { select: { rincian: true } } } });
   if (!pra) return NextResponse.json({ message: "PRA-RKA tidak ditemukan." }, { status: 404 });
 
@@ -36,6 +39,7 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
     if (pra.pracekStatus !== "SELESAI") return NextResponse.json({ message: "Jalankan pra-cek atas isian terakhir sebelum mengajukan." }, { status: 422 });
     const e = (pra.pracek as Pracek)?.jumlah?.E ?? 0;
     if (e > 0) return NextResponse.json({ message: `Pra-cek masih menemukan ${e} Error. Perbaiki dulu sebelum mengajukan.` }, { status: 422 });
+    if (!pra.penandatanganNip) return NextResponse.json({ message: "Pilih penandatangan (Kepala SKPD) di bagian Penandatangan, simpan, lalu ajukan." }, { status: 422 });
     // revisi kembali ke tahap yang mengembalikan; pengajuan pertama ke BAPPERIDA
     const terakhir = await prisma.praRkaRiwayat.findFirst({ where: { praRkaId: id, aksi: "kembalikan" }, orderBy: { createdAt: "desc" } });
     ke = pra.status === "REVISI" && terakhir?.dari === "DIAJUKAN_BPKAD" ? "DIAJUKAN_BPKAD" : "DIAJUKAN_BAPPERIDA";
@@ -51,13 +55,40 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
     ke = aksi === "setujui" ? tahap.lanjut : "REVISI";
   }
 
+  // tanda tangan: pengajuan oleh Kepala SKPD, persetujuan oleh pemeriksa
+  let ttd: Buffer | null = null;
+  if (aksi !== "kembalikan") {
+    const t = bacaTandaTangan(tandaTangan);
+    if ("error" in t) return NextResponse.json({ message: t.error }, { status: 422 });
+    ttd = t.png;
+  }
+
   const tahapNama = TAHAP[pra.status]?.nama;
   await prisma.$transaction(async (tx) => {
     if (aksi === "ajukan") {
       await tx.praRkaVersi.create({ data: { praRkaId: id, versi, snapshot: await snapshotPraRka(id, tx) } });
     }
     await tx.praRka.update({ where: { id }, data: { status: ke, versi, ...(aksi === "ajukan" ? { diajukanAt: new Date() } : {}) } });
-    await tx.praRkaRiwayat.create({ data: { praRkaId: id, aksi, dari: pra.status, ke, versi, catatan: catatan || null, actorId: auth.user.id } });
+    const riwayat = await tx.praRkaRiwayat.create({ data: { praRkaId: id, aksi, dari: pra.status, ke, versi, catatan: catatan || null, actorId: auth.user.id } });
+    if (ttd) {
+      const snap = await tx.praRkaVersi.findUnique({ where: { praRkaId_versi: { praRkaId: id, versi } } });
+      if (!snap) throw new Error(`Snapshot versi ${versi} PRA-RKA ${id} tidak ditemukan.`);
+      let penanda;
+      if (aksi === "ajukan") {
+        const kepala = await tx.pegawai.findUnique({ where: { nip: pra.penandatanganNip! } });
+        penanda = kepala
+          ? { nama: kepala.namaLengkap, nip: kepala.nip, jabatan: kepala.jabatan }
+          : { nama: pra.penandatanganNip!, nip: pra.penandatanganNip, jabatan: null };
+      } else {
+        penanda = await identitasPemeriksa(tx, auth.user);
+      }
+      await tx.praRkaTandaTangan.create({
+        data: {
+          praRkaId: id, riwayatId: riwayat.id, tahap: aksi === "ajukan" ? "SKPD" : tahapNama!, versi, ...penanda,
+          gambar: new Uint8Array(ttd), gambarSha256: sha256(ttd), snapshotSha256: hashSnapshot(snap.snapshot), actorId: auth.user.id,
+        },
+      });
+    }
     if (tahapNama && catatanBaris.length) {
       await tx.praRkaCatatan.createMany({
         data: catatanBaris.map((c) => ({ praRkaId: id, versi, tahap: tahapNama, target: c.target, isi: c.isi, actorId: auth.user.id })),

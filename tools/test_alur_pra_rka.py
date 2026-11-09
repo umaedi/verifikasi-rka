@@ -3,7 +3,8 @@
 Uji alur PRA-RKA end-to-end lewat API web yang sedang berjalan (login dev):
 SKPD menyusun -> pra-cek -> ajukan -> BAPPERIDA kembalikan (catatan per baris)
 -> SKPD revisi & ajukan ulang -> BAPPERIDA setujui -> BPKAD setujui,
-serta pembatasan akses tiap peran.
+tanda tangan (Kepala SKPD saat ajukan, pemeriksa saat setujui), serta
+pembatasan akses tiap peran.
 
 Syarat: web (npm run dev) & worker berjalan, AUTH_DEV_LOGIN=true, SKPD hasil
 tools/sinkron_siaptuba.py tersedia. Data uji (sub kegiatan 2.16.01.2.02.0001
@@ -13,6 +14,8 @@ Pemakaian:
     .venv/bin/python tools/test_alur_pra_rka.py [--url http://localhost:3000]
 """
 import argparse
+import base64
+import hashlib
 import http.cookiejar
 import json
 import os
@@ -21,6 +24,8 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import struct
+import zlib
 
 import psycopg
 
@@ -30,6 +35,27 @@ from envfile import load_env, require  # noqa: E402
 SUB = "2.16.01.2.02.0001"
 SKPD_KOMINFO, SKPD_DINKES = 20, 38
 gagal = 0
+
+
+def png_ttd():
+    """PNG 240x80 berisi goresan sinus, setara keluaran SignaturePad."""
+    import math
+    w, h = 240, 80
+    px = [[0] * w for _ in range(h)]
+    for x in range(w):
+        y = int(h / 2 + 25 * math.sin(x / 18))
+        for dy in (-1, 0, 1):
+            px[y + dy][x] = 255
+    raw = b"".join(b"\0" + bytes(v for a in row for v in (15, 42, 74, a)) for row in px)
+
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xFFFFFFFF)
+    png = (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 6, 0, 0, 0))
+           + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+    return {"png": "data:image/png;base64," + base64.b64encode(png).decode(), "titik": 120}
+
+
+TTD = png_ttd()
 
 
 def cek(nama, kondisi, detail=""):
@@ -124,9 +150,15 @@ def main():
     cek("pra-cek selesai tanpa Error", d["pracekStatus"] == "SELESAI" and d["pracek"]["jumlah"]["E"] == 0, d["pracek"])
     cek("pra-cek: VR-17 PPN 0% jasa konsultansi & VR-16 spesifikasi", {("W", "VR-17"), ("W", "VR-16")} <= rules, rules)
 
-    st, d = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan"})
+    st, _ = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan"})
+    cek("ajukan tanpa tanda tangan Kepala SKPD ditolak (422)", st == 422)
+    st, _ = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan", "tandaTangan": {"png": TTD["png"], "titik": 3}})
+    cek("tanda tangan terlalu pendek ditolak (422)", st == 422)
+    st, _ = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan", "tandaTangan": {"png": "data:image/png;base64,QUJDRA==", "titik": 99}})
+    cek("tanda tangan bukan PNG ditolak (422)", st == 422)
+    st, d = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan", "tandaTangan": TTD})
     cek("ajukan -> BAPPERIDA", st == 200 and d["status"] == "DIAJUKAN_BAPPERIDA", d)
-    st, _ = bpk.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "setujui"})
+    st, _ = bpk.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "setujui", "tandaTangan": TTD})
     cek("BPKAD belum berwenang di tahap BAPPERIDA (403)", st == 403)
     st, _ = bap.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "kembalikan"})
     cek("kembalikan tanpa catatan ditolak (422)", st == 422)
@@ -144,12 +176,14 @@ def main():
     cek("revisi disimpan; id baris dipertahankan (catatan tetap tertaut)", st == 200 and ada == 1)
     op.api("POST", f"/api/pra-rka/{pid}/pracek")
     tunggu_pracek(op, pid)
-    st, d = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan"})
+    st, d = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan", "tandaTangan": TTD})
     cek("ajukan ulang -> kembali ke BAPPERIDA (yang mengembalikan), versi 2", st == 200 and d == {"status": "DIAJUKAN_BAPPERIDA", "versi": 2}, d)
 
-    st, d = bap.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "setujui", "catatan": "Sesuai Renja 2027"})
+    st, _ = bap.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "setujui", "catatan": "Sesuai Renja 2027"})
+    cek("setujui tanpa tanda tangan ditolak (422)", st == 422)
+    st, d = bap.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "setujui", "catatan": "Sesuai Renja 2027", "tandaTangan": TTD})
     cek("BAPPERIDA setujui -> BPKAD", st == 200 and d["status"] == "DIAJUKAN_BPKAD", d)
-    st, d = bpk.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "setujui"})
+    st, d = bpk.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "setujui", "tandaTangan": TTD})
     cek("BPKAD setujui -> DISETUJUI", st == 200 and d["status"] == "DISETUJUI", d)
     st, _ = op.api("PUT", f"/api/pra-rka/{pid}", isian)
     cek("PRA-RKA disetujui terkunci (403)", st == 403)
@@ -162,6 +196,20 @@ def main():
     versi = db.execute("SELECT count(*) FROM pra_rka_versi WHERE pra_rka_id=%s", (pid,)).fetchone()[0]
     catatan = db.execute("SELECT count(*) FROM pra_rka_catatan WHERE pra_rka_id=%s", (pid,)).fetchone()[0]
     cek("snapshot 2 versi pengajuan & 1 catatan baris tersimpan", versi == 2 and catatan == 1, (versi, catatan))
+    ttd = db.execute("SELECT id, tahap, versi, nip, gambar_sha256, snapshot_sha256 FROM pra_rka_tanda_tangan "
+                     "WHERE pra_rka_id=%s ORDER BY created_at", (pid,)).fetchall()
+    cek("4 tanda tangan: SKPD v1, SKPD v2, BAPPERIDA v2, BPKAD v2",
+        [(t[1], t[2]) for t in ttd] == [("SKPD", 1), ("SKPD", 2), ("BAPPERIDA", 2), ("BPKAD", 2)], ttd)
+    cek("tanda tangan SKPD atas nama penandatangan (NIP Kepala SKPD)", ttd and ttd[0][3] == nip, ttd and ttd[0][3])
+    h_png = hashlib.sha256(base64.b64decode(TTD["png"].split(",", 1)[1])).hexdigest()
+    cek("SHA-256 gambar tersimpan sesuai", all(t[4] == h_png for t in ttd))
+    cek("persetujuan v2 mengikat snapshot yang sama dengan pengajuan v2", len({t[5] for t in ttd[1:]}) == 1 and ttd[0][5] != ttd[1][5])
+    st, _ = bpk.halaman(f"/api/pra-rka/{pid}/tanda-tangan/{ttd[-1][0]}")
+    cek("gambar tanda tangan dapat dibuka pemeriksa", st == 200)
+    st, _ = op2.halaman(f"/api/pra-rka/{pid}/tanda-tangan/{ttd[-1][0]}")
+    cek("gambar tanda tangan tidak dapat dibuka SKPD lain (404)", st == 404)
+    cek("halaman detail beserta riwayat tanda tangan terbuka", op.halaman(f"/pra-rka/{pid}")[0] == 200
+        and bpk.halaman(f"/pra-rka/{pid}")[0] == 200)
     print(f"\n{'SEMUA LULUS' if not gagal else f'{gagal} GAGAL'}  (PRA-RKA uji: {pid})")
     sys.exit(1 if gagal else 0)
 

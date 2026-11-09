@@ -9,6 +9,7 @@ import { waktu } from "@/lib/format";
 import { PERAN_LABEL } from "@/lib/peran";
 import { bisaEdit, bisaLihat, bisaPeriksa, STATUS_PRA_RKA, TAHAP } from "@/lib/praRka";
 import { muatPraRka } from "@/lib/praRkaData";
+import { identitasPemeriksa } from "@/lib/tandaTangan";
 
 export const metadata = { title: "PRA-RKA" };
 
@@ -23,8 +24,12 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
   const [pegawai, catatan, riwayat] = await Promise.all([
     prisma.pegawai.findMany({ where: { skpdId: data.skpd.id }, orderBy: { golongan: "desc" }, select: { nip: true, namaLengkap: true, jabatan: true } }),
     prisma.praRkaCatatan.findMany({ where: { praRkaId: id, versi: data.versi }, orderBy: { createdAt: "asc" } }),
-    prisma.praRkaRiwayat.findMany({ where: { praRkaId: id }, orderBy: { createdAt: "desc" }, include: { actor: { select: { nama: true, role: true } } } }),
+    prisma.praRkaRiwayat.findMany({ where: { praRkaId: id }, orderBy: { createdAt: "desc" }, include: {
+      actor: { select: { nama: true, role: true } },
+      tandaTangan: { select: { id: true, nama: true, nip: true, jabatan: true, tahap: true, snapshotSha256: true } },
+    } }),
   ]);
+  const periksa = bisaPeriksa(user, ref);
   const st = STATUS_PRA_RKA[data.status];
   const revisiDari = riwayat.find((r) => r.aksi === "kembalikan")?.dari ?? null;
   const sk = data.hierarki.find((h) => h.label === "Sub Kegiatan");
@@ -44,10 +49,11 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
         key={data.updatedAt + data.status}
         data={data}
         bisaEdit={bisaEdit(user, ref)}
-        bisaPeriksa={bisaPeriksa(user, ref)}
+        bisaPeriksa={periksa}
         tahap={TAHAP[data.status]?.nama ?? null}
         pegawai={pegawai}
         catatan={catatan.map((c) => ({ id: c.id, target: c.target, isi: c.isi, tahap: c.tahap, versi: c.versi }))}
+        penandaPemeriksa={periksa ? await identitasPemeriksa(prisma, user) : null}
       />
 
       <Card title="Riwayat" className="mt-6">
@@ -59,6 +65,17 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
                 <p className="text-heading"><b>{AKSI[r.aksi as keyof typeof AKSI] ?? r.aksi}</b> oleh {r.actor.nama} <span className="text-muted">({PERAN_LABEL[r.actor.role]})</span>
                   {" "}→ <Badge tone={STATUS_PRA_RKA[r.ke].tone}>{STATUS_PRA_RKA[r.ke].label}</Badge> <span className="text-xs text-muted">v{r.versi}</span></p>
                 {r.catatan && <p className="mt-0.5 whitespace-pre-line text-body">{r.catatan}</p>}
+                {r.tandaTangan && (
+                  <div className="mt-2 inline-flex items-center gap-3 rounded-md border border-line bg-white px-3 py-2">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- gambar privat, dilayani API ber-otorisasi */}
+                    <img src={`/api/pra-rka/${id}/tanda-tangan/${r.tandaTangan.id}`} alt={`Tanda tangan ${r.tandaTangan.nama}`} className="h-14 w-auto" />
+                    <div className="text-xs">
+                      <p className="font-semibold text-heading">{r.tandaTangan.nama}</p>
+                      <p className="text-muted">{r.tandaTangan.nip ? `NIP ${r.tandaTangan.nip}` : "tanpa NIP"}{r.tandaTangan.jabatan ? ` · ${r.tandaTangan.jabatan}` : ""}</p>
+                      <p className="font-mono text-[10px] text-muted" title="SHA-256 snapshot isian versi yang ditandatangani">#{r.tandaTangan.snapshotSha256.slice(0, 12)}</p>
+                    </div>
+                  </div>
+                )}
               </div>
             </li>
           ))}
