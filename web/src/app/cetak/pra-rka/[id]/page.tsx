@@ -33,7 +33,7 @@ export default async function CetakPraRka({ params }: PageProps<"/cetak/pra-rka/
   const user = await requireUser();
   const { id } = await params;
   const d = await muatPraRka(id);
-  if (!d || !bisaLihat(user, { skpdId: d.skpd.id, status: d.status })) notFound();
+  if (!d || !bisaLihat(user, d.ref)) notFound();
   const c = await dataCetak(d);
   const disetujui = d.status === "DISETUJUI";
   const kepala = d.penandatangan;

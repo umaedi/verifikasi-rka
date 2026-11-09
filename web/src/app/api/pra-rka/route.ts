@@ -14,6 +14,10 @@ export async function POST(req: NextRequest) {
   if (auth.error) return auth.error;
   const skpd = auth.user.skpdId ? await prisma.skpd.findUnique({ where: { id: auth.user.skpdId } }) : null;
   if (!skpd) return NextResponse.json({ message: "Akun operator belum dikaitkan dengan SKPD. Hubungi admin." }, { status: 422 });
+  const bidang = auth.user.bidangId ? await prisma.bidang.findUnique({ where: { id: auth.user.bidangId } }) : null;
+  if (!bidang || bidang.skpdId !== skpd.id || !bidang.aktif) {
+    return NextResponse.json({ message: "Akun operator belum dikaitkan dengan bidang aktif di SKPD-nya. Hubungi admin." }, { status: 422 });
+  }
   const body = await bacaJson(req);
   if (body.error) return body.error;
   const p = Baru.safeParse(body.data);
@@ -32,19 +36,25 @@ export async function POST(req: NextRequest) {
   try {
     const pra = await prisma.praRka.create({
       data: {
-        tahun: TAHUN_PRA_RKA, skpdId: skpd.id, subKegiatanKode: kode, hierarki,
+        tahun: TAHUN_PRA_RKA, skpdId: skpd.id, bidangId: bidang.id, subKegiatanKode: kode, hierarki,
         waktuMulai: 1, waktuSelesai: 12,
         keluaranTolokUkur: sk.indikator, keluaranSatuan: sk.satuan,
         dibuatOlehId: auth.user.id,
         riwayat: { create: { aksi: "buat", ke: "DRAFT", versi: 0, actorId: auth.user.id } },
       },
     });
-    await audit(auth.user.id, "create", "pra_rka", pra.id, { subKegiatanKode: kode });
+    await audit(auth.user.id, "create", "pra_rka", pra.id, { subKegiatanKode: kode, bidangId: bidang.id });
     return NextResponse.json({ id: pra.id }, { status: 201 });
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") {
-      const ada = await prisma.praRka.findFirst({ where: { tahun: TAHUN_PRA_RKA, skpdId: skpd.id, subKegiatanKode: kode }, select: { id: true } });
-      return NextResponse.json({ message: `PRA-RKA ${TAHUN_PRA_RKA} untuk sub kegiatan ini sudah ada.`, id: ada?.id }, { status: 409 });
+      const ada = await prisma.praRka.findFirst({
+        where: { tahun: TAHUN_PRA_RKA, skpdId: skpd.id, subKegiatanKode: kode },
+        select: { id: true, bidangId: true, dibuatOlehId: true, bidang: { select: { nama: true } } },
+      });
+      // satu sub kegiatan per SKPD; id hanya diberikan bila PRA-RKA itu milik bidang yang sama
+      const milik = ada && (ada.bidangId === bidang.id || (ada.bidangId == null && ada.dibuatOlehId === auth.user.id));
+      const oleh = ada?.bidang?.nama && !milik ? ` (disusun ${ada.bidang.nama})` : "";
+      return NextResponse.json({ message: `PRA-RKA ${TAHUN_PRA_RKA} untuk sub kegiatan ini sudah ada${oleh}.`, id: milik ? ada.id : undefined }, { status: 409 });
     }
     throw e;
   }

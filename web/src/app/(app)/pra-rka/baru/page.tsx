@@ -8,18 +8,23 @@ export const metadata = { title: "Susun PRA-RKA" };
 
 export default async function BaruPage() {
   const user = await requireUser(["operator_skpd"]);
-  const skpd = user.skpdId ? await prisma.skpd.findUnique({ where: { id: user.skpdId } }) : null;
+  const [skpd, bidang] = await Promise.all([
+    user.skpdId ? prisma.skpd.findUnique({ where: { id: user.skpdId } }) : null,
+    user.bidangId ? prisma.bidang.findUnique({ where: { id: user.bidangId } }) : null,
+  ]);
+  const siap = skpd && bidang && bidang.skpdId === skpd.id && bidang.aktif;
   return (
     <>
       <PageHeader title={`Susun PRA-RKA ${TAHUN_PRA_RKA}`} subtitle="Satu PRA-RKA untuk satu sub kegiatan. Setelah dibuat, lengkapi indikator dan rincian belanja, jalankan pra-cek, lalu ajukan ke BAPPERIDA." />
       <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
         <Card title="Pilih sub kegiatan">
-          {skpd ? <PilihSubKegiatan /> : <p className="text-danger-ink">Akun Anda belum dikaitkan dengan SKPD. Hubungi admin.</p>}
+          {siap ? <PilihSubKegiatan /> : <p className="text-danger-ink">Akun Anda belum dikaitkan dengan SKPD dan bidang aktif. Hubungi admin.</p>}
         </Card>
         <Card title="SKPD">
           {skpd && (
             <dl className="space-y-2 text-sm">
               <div><dt className="text-xs text-muted">Nama</dt><dd className="font-semibold text-heading">{skpd.nama}</dd></div>
+              <div><dt className="text-xs text-muted">Bidang penyusun</dt><dd className="text-heading">{bidang?.nama ?? "-"}</dd></div>
               <div><dt className="text-xs text-muted">Kode SKPD</dt><dd className="font-mono">{skpd.kode}{skpd.kodeDummy && <span className="ml-2 text-xs text-warning-ink">(dummy)</span>}</dd></div>
               <div><dt className="text-xs text-muted">Bidang urusan</dt><dd>{bidangSkpd(skpd.kode).join(", ") || "-"}</dd></div>
             </dl>

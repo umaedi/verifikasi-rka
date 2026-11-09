@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
 Salin data SKPD (bpkad_skpds) dan pegawai (profiles) dari SIAPTUBA ke database
-aplikasi (tabel skpd, pegawai). SIAPTUBA hanya dibaca.
+aplikasi (tabel skpd, pegawai). SIAPTUBA hanya dibaca. SKPD yang sudah ada tidak
+ditimpa (dikelola admin di /admin/skpd); pegawai disalin ulang penuh.
 
 Selama pengembangan, data SIAPTUBA lokal belum lengkap: kode_skpd kosong dan
 profiles belum berisi data. Dengan --dummy, kekosongan itu diisi data dummy
@@ -200,13 +201,13 @@ def main():
 
     now = datetime.now(timezone.utc)
     with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        # SKPD dikelola admin (/admin/skpd) sejak akun lokal: yang sudah ada tidak ditimpa,
+        # hanya SKPD baru dari SIAPTUBA yang ditambahkan
         for s in skpd:
             kode = (s["kode_skpd"] or "").strip() or dummy_kode[s["id"]]
             cur.execute(
                 "INSERT INTO skpd (id, opd_id_source, kode, kode_dummy, nama, singkatan, status, urutan, sinkron_at) "
-                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO UPDATE SET opd_id_source=EXCLUDED.opd_id_source, "
-                "kode=EXCLUDED.kode, kode_dummy=EXCLUDED.kode_dummy, nama=EXCLUDED.nama, singkatan=EXCLUDED.singkatan, "
-                "status=EXCLUDED.status, urutan=EXCLUDED.urutan, sinkron_at=EXCLUDED.sinkron_at",
+                "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (id) DO NOTHING",
                 (s["id"], s["opd_id_source"], kode, not (s["kode_skpd"] or "").strip(), s["nama_skpd"], s["singkatan"],
                  s["status"], s["urutan"], now))
         # pegawai disalin ulang penuh: data SIAPTUBA adalah sumber kebenaran

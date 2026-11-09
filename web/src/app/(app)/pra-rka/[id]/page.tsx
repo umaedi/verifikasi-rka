@@ -9,7 +9,7 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { waktu } from "@/lib/format";
 import { PERAN_LABEL } from "@/lib/peran";
-import { bisaEdit, bisaLihat, bisaPeriksa, STATUS_PRA_RKA, TAHAP } from "@/lib/praRka";
+import { bisaEdit, bisaLihat, bisaPeriksa, milikOperator, STATUS_PRA_RKA, TAHAP } from "@/lib/praRka";
 import { muatPraRka } from "@/lib/praRkaData";
 import { identitasPemeriksa } from "@/lib/tandaTangan";
 
@@ -21,8 +21,8 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
   const user = await requireUser();
   const { id } = await params;
   const data = await muatPraRka(id);
-  if (!data || !bisaLihat(user, { skpdId: data.skpd.id, status: data.status })) notFound();
-  const ref = { skpdId: data.skpd.id, status: data.status };
+  if (!data || !bisaLihat(user, data.ref)) notFound();
+  const ref = data.ref;
   const [pegawai, catatan, riwayat] = await Promise.all([
     prisma.pegawai.findMany({ where: { skpdId: data.skpd.id }, orderBy: { golongan: "desc" }, select: { nip: true, namaLengkap: true, jabatan: true } }),
     prisma.praRkaCatatan.findMany({ where: { praRkaId: id, versi: data.versi }, orderBy: { createdAt: "asc" } }),
@@ -70,7 +70,7 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
       {data.status === "DISETUJUI" && (
         <PencocokanSipd
           praId={id}
-          bisaUnggah={user.role === "operator_skpd" && user.skpdId === data.skpd.id}
+          bisaUnggah={milikOperator(user, ref)}
           awal={pencocokan.map((p) => ({ ...p, createdAt: p.createdAt.toISOString(), hasil: p.hasil as Pencocokan["hasil"] }))}
         />
       )}

@@ -10,6 +10,9 @@ export async function apiUser(
 ): Promise<{ user: CurrentUser; error?: never } | { user?: never; error: NextResponse }> {
   const user = await getCurrentUser();
   if (!user) return { error: NextResponse.json({ message: "Sesi berakhir. Silakan masuk kembali." }, { status: 401 }) };
+  if (user.wajibGantiSandi) {
+    return { error: NextResponse.json({ message: "Ganti kata sandi sementara Anda terlebih dahulu (menu Akun)." }, { status: 403 }) };
+  }
   if (!roles.includes(user.role)) {
     return { error: NextResponse.json({ message: "Akun Anda tidak memiliki akses untuk aksi ini." }, { status: 403 }) };
   }

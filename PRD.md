@@ -23,6 +23,7 @@
 | 0.3.2 | 2026-11-05 | Kalibrasi VR-17 dan batas potongan skor per rule (D24)                                                                                                                                                                                                                                                                                       |
 | 0.4   | 2026-11-05 | **Alur baru dari BPKAD**: aplikasi menjadi tempat menyusun & menyetujui **PRA-RKA** (SKPD → BAPPERIDA → BPKAD) sebelum input SIPD (D25–D34). Modul A PRA-RKA (FR-10..FR-18) + Modul B verifikasi cetakan SIPD; peran baru; data SKPD & pegawai dari SIAPTUBA; rule KLP; data model, layar, arsitektur, dan rencana rilis diperbarui          |
 | 0.5   | 2026-11-09 | **P4 selesai + tanda tangan + notifikasi**: tanda tangan kanvas Kepala SKPD (ajukan) & pemeriksa (setujui) terikat SHA-256 versi (FR-19, D35–D36); notifikasi push lewat endpoint HMAC SIAPTUBA + outbox (FR-20, D37); cetak/ekspor mengikuti cetakan SIPD murni (FR-15, D38); pencocokan cetakan SIPD (FR-16, D39); pertanyaan terbuka 4–8 dijawab (D40) |
+| 0.6   | 2026-11-10 | **Masukan demo Kabid Anggaran BPKAD**: temuan pra-cek menuju kolom isian & keterangan kode rekening Kepmendagri saat memilih rekening (D46); **akun lokal** NIP + kata sandi dikelola admin, SSO tidak dipakai untuk saat ini (FR-21, D41); SKPD & bidang dikelola aplikasi (D43); peran Kepala Bidang & Kepala SKPD, hak lihat per bidang (FR-14, D42); Kepala SKPD mengelola bidang SKPD-nya (D47). Ditetapkan, belum diterapkan: alur Kabid → Kadis → BAPPERIDA → BPKAD tanpa bulk (D44), pagu SKPD dari BAPPERIDA dibagi per bidang (D45) |
 
 ---
 
@@ -82,13 +83,15 @@ Isian yang diatur Kepmendagri (klasifikasi sub kegiatan, sumber pendanaan, kode 
 
 | Peran (kode)                                        | Kebutuhan utama                                                                                                  |
 | --------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| **Operator SKPD** (`operator_skpd`)                 | Menyusun, menjalankan pra-cek, mengajukan, dan merevisi PRA-RKA **SKPD sendiri**                                 |
+| **Operator SKPD** (`operator_skpd`)                 | Menyusun, menjalankan pra-cek, mengajukan, dan merevisi PRA-RKA **bidangnya sendiri**                            |
+| **Kepala Bidang** (`kepala_bidang`)                 | Melihat PRA-RKA bidangnya; menyetujui sebelum Kepala SKPD (D44, menyusul)                                        |
+| **Kepala SKPD** (`kepala_skpd`)                     | Melihat PRA-RKA seluruh bidang SKPD-nya; mengelola bidang SKPD-nya (D47); membagi pagu (D45) & menyetujui (D44)  |
 | **Verifikator BAPPERIDA** (`verifikator_bapperida`) | Memeriksa sisi perencanaan: program, sub kegiatan, indikator, pagu; setujui atau kembalikan dengan catatan       |
 | **Verifikator BPKAD** (`verifikator_bpkad`)         | Memeriksa sisi penganggaran: rekening, item, harga, PPN, total; setujui atau kembalikan; verifikasi cetakan SIPD |
-| **Admin** (`admin`)                                 | Master regulasi, pengguna & peran (termasuk SKPD operator), data SIAPTUBA, aturan & kamus                        |
+| **Admin** (`admin`)                                 | Master regulasi, akun pengguna (NIP, peran, SKPD, bidang, kata sandi), SKPD & bidang, aturan & kamus             |
 | **Pimpinan** (Fase 2)                               | Dashboard ringkas & rekap kepatuhan                                                                              |
 
-## Login memakai SSO SIAPTUBA (D20). SIAPTUBA tidak mengirim peran, jadi peran dikelola di aplikasi ini: ID di `ADMIN_SIAPTUBA_IDS` otomatis admin; pengguna lain berstatus "belum ada akses" sampai admin memberinya peran. SKPD operator dipetakan otomatis dari `opd_id` SSO (= `opds.id` = `bpkad_skpds.opd_id_source`) dan dapat diubah admin. Peran `verifikator` lama menjadi `verifikator_bpkad` (D25).
+Login memakai **akun lokal** (NIP + kata sandi) yang dibuat admin; peran, SKPD, dan bidang ditetapkan pada akun (FR-21, D41). SSO SIAPTUBA (D20) tidak dipakai untuk saat ini; kodenya dipertahankan dan tombolnya hanya muncul bila dikonfigurasi. Peran `verifikator` lama menjadi `verifikator_bpkad` (D25).
 
 ## 4. Ruang Lingkup
 
@@ -286,7 +289,7 @@ FR-01..FR-09 = Modul B (verifikasi cetakan SIPD). FR-10..FR-20 = Modul A (PRA-RK
 
 ### FR-10 Data SKPD & pegawai dari SIAPTUBA ✅
 
-- `tools/sinkron_siaptuba.py` membaca (tanpa menulis) tabel SIAPTUBA `bpkad_skpds` → `skpd` dan `profiles` → `pegawai` (bukan `users`).
+- `tools/sinkron_siaptuba.py` membaca (tanpa menulis) tabel SIAPTUBA `bpkad_skpds` → `skpd` dan `profiles` → `pegawai` (bukan `users`). Sejak D43 SKPD dikelola admin: sinkron hanya **menambah** SKPD baru dan tidak menimpa yang sudah ada; pegawai tetap disalin ulang penuh.
 - Selama pengembangan, opsi `--dummy` mengisi kode SKPD yang kosong dengan kode format SIPD (segmen urusan dari Lampiran G) dan pegawai dummy berformat asli (NIP 18 digit, nama bergelar, pangkat/golongan); ditandai `kode_dummy`/`dummy`. Tanpa `--dummy`, data kosong membuat skrip berhenti dengan pesan jelas.
 
 ### FR-11 Penyusunan PRA-RKA ✅
@@ -317,8 +320,20 @@ FR-01..FR-09 = Modul B (verifikasi cetakan SIPD). FR-10..FR-20 = Modul A (PRA-RK
 
 ### FR-14 Akses per peran ✅
 
-- Operator hanya melihat & mengubah PRA-RKA SKPD-nya (Draft/Revisi). Pemeriksa melihat PRA-RKA yang sudah diajukan. Modul B hanya untuk admin & BPKAD.
+- Operator hanya melihat & mengubah PRA-RKA **bidangnya** (Draft/Revisi); Kepala Bidang melihat PRA-RKA bidangnya; Kepala SKPD melihat seluruh bidang SKPD-nya (D42). PRA-RKA yang dibuat sebelum ada bidang terlihat oleh pembuatnya dan Kepala SKPD. Pemeriksa melihat PRA-RKA yang sudah diajukan. Modul B hanya untuk admin & BPKAD.
+- Satu sub kegiatan tetap satu PRA-RKA per SKPD; bidang lain yang mencoba membuatnya mendapat pesan bidang penyusunnya tanpa akses ke isinya.
 - Halaman di luar wewenang → 404; API → 401/403 JSON; body bukan JSON → 400.
+
+### FR-21 Akun lokal & manajemen pengguna ✅
+
+- Login NIP + kata sandi (`/auth/masuk`); hash scrypt (`web/src/lib/sandi.ts`, format sama dengan `tools/pengguna.py`). Pesan gagal tidak membedakan NIP tidak terdaftar, sandi salah, atau akun nonaktif.
+- 5 kali gagal → akun terkunci 15 menit (tercatat di audit log); pembatas per alamat IP. Kata sandi minimal 10 karakter, memuat huruf dan angka, tidak memuat NIP.
+- Admin (`/admin/pengguna`) membuat akun (nama & jabatan dapat diambil dari data pegawai), mengubah peran/SKPD/bidang, menonaktifkan, dan mereset sandi (sekaligus membuka kunci). Kata sandi sementara ditampilkan sekali dan wajib diganti saat masuk (`/akun/sandi`).
+- Ganti/reset sandi dan penonaktifan langsung mengakhiri sesi yang berjalan (`users.sandi_diubah_at`).
+- Admin pertama dibuat dari server: `tools/pengguna.py buat --nip … --nama … --peran admin`.
+- SKPD & bidang (`/admin/skpd`): tambah/ubah SKPD (kode format SIPD), tambah/ubah/nonaktifkan bidang; bidang yang sudah dipakai akun atau PRA-RKA tidak dapat dihapus.
+- **Kepala SKPD mengelola bidang SKPD-nya sendiri** (menu Bidang, `/bidang`): tambah, ganti nama, nonaktifkan, hapus; melihat akun aktif per bidang. SKPD diambil dari akun (isian form diabaikan), bidang SKPD lain diperlakukan tidak ada (D47). Admin tetap dapat mengelola bidang semua SKPD.
+- Identitas penanda tangan diambil dari akun (nama, NIP, jabatan), dilengkapi data pegawai bila NIP-nya ada; penerima notifikasi SIAPTUBA dipetakan lewat NIP → `pegawai.siaptuba_user_id`.
 
 ### FR-15 Cetak & ekspor PRA-RKA untuk input SIPD ✅
 
@@ -688,6 +703,13 @@ Definisi selesai (DoD) Modul B: 20 dokumen uji (10 patuh, 10 bermasalah) diverif
 | D38 | Cetak PRA-RKA mengikuti tata letak **Cetak RKA Rincian Belanja SIPD versi murni** (contoh: `rka/2. Koordinasi pelaksanaan Manajemen SPBE.xlsx` + cetakan SIPD), tabel TAPD diganti tabel Pemeriksa PRA-RKA | ✅ diterapkan (2026-11-09) |
 | D39 | Cetakan SIPD untuk pencocokan diunggah **operator SKPD**; status pencocokan terpisah dari status persetujuan | ✅ diterapkan (2026-11-09) |
 | D40 | Item di luar SSH boleh diusulkan SKPD, diputuskan BPKAD (berlaku setelah P6). Pagu (P3) **ditunda**: penentu pagu indikatif = BAPPERIDA (Renja/RKPD), plafon = TAPD (KUA-PPAS); perlakuan blokir/peringatan diputuskan saat P3 | ✅ ditetapkan (2026-11-09) |
+| D41 | **Akun lokal** (NIP + kata sandi) dikelola admin; SSO SIAPTUBA tidak dipakai untuk saat ini demi kemudahan pengembangan & manajemen pengguna | ✅ diterapkan (2026-11-10) |
+| D42 | Hak lihat PRA-RKA **per bidang**; Kepala SKPD melihat seluruh bidang SKPD-nya | ✅ diterapkan (2026-11-10) |
+| D43 | SKPD & bidang dikelola aplikasi (admin); sinkron SIAPTUBA hanya menambah SKPD baru | ✅ diterapkan (2026-11-10) |
+| D44 | Alur: operator bidang → **Kepala Bidang** (setujui) → **Kepala SKPD** (setujui) → langsung BAPPERIDA → BPKAD; **tanpa pengajuan bulk**; persetujuan tercatat di riwayat; PRA-RKA yang dikembalikan dari tahap mana pun kembali ke operator dan disetujui ulang Kabid lalu Kadis; persetujuan di SIAPTUBA ditunda (fokus web) | ⏳ ditetapkan (2026-11-10), belum diterapkan |
+| D45 | Pagu SKPD ditetapkan BAPPERIDA sebelum SKPD menyusun; Kepala SKPD membagi pagu ke bidang dan dapat mengubah pembagiannya; total PRA-RKA boleh kurang dari pagu, tidak boleh lebih (syarat "teralokasi semua" dihapus); menggantikan penundaan P3 di D40 | ⏳ ditetapkan (2026-11-10), belum diterapkan |
+| D46 | Temuan pra-cek dapat diklik menuju kolom isiannya; pilihan kode rekening menampilkan keterangan Kepmendagri 050-5889 ("Digunakan untuk mencatat …") & dikelompokkan per rincian objek | ✅ diterapkan (2026-11-10) |
+| D47 | **Kepala SKPD** menambah & mengelola bidang SKPD-nya sendiri (SKPD paling paham strukturnya); admin tetap dapat mengelola bidang semua SKPD; akun pengguna tetap dibuat admin | ✅ diterapkan (2026-11-10) |
 
 ### Pertanyaan yang Masih Terbuka
 

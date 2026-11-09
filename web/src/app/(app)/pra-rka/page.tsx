@@ -9,6 +9,12 @@ import { lingkupDaftar, STATUS_PRA_RKA, TAHUN_PRA_RKA } from "@/lib/praRka";
 
 export const metadata = { title: "Daftar PRA-RKA" };
 
+const SUBJUDUL: Partial<Record<string, string>> = {
+  operator_skpd: "PRA-RKA yang disusun bidang Anda.",
+  kepala_bidang: "PRA-RKA yang disusun bidang Anda.",
+  kepala_skpd: "PRA-RKA seluruh bidang di SKPD Anda.",
+};
+
 export default async function DaftarPage({ searchParams }: PageProps<"/pra-rka">) {
   const user = await requireUser();
   const { status } = await searchParams;
@@ -18,7 +24,7 @@ export default async function DaftarPage({ searchParams }: PageProps<"/pra-rka">
     prisma.praRka.findMany({
       where: { ...lingkup, ...(pilih ? { status: pilih } : {}) },
       orderBy: { updatedAt: "desc" },
-      include: { skpd: { select: { nama: true } } },
+      include: { skpd: { select: { nama: true } }, bidang: { select: { nama: true } } },
     }),
     prisma.praRka.groupBy({ by: ["status"], where: lingkup, _count: { _all: true } }),
   ]);
@@ -28,13 +34,13 @@ export default async function DaftarPage({ searchParams }: PageProps<"/pra-rka">
     <>
       <PageHeader
         title={`Daftar PRA-RKA ${TAHUN_PRA_RKA}`}
-        subtitle={user.role === "operator_skpd" ? "PRA-RKA yang disusun SKPD Anda." : "PRA-RKA yang sudah diajukan SKPD."}
+        subtitle={SUBJUDUL[user.role] ?? "PRA-RKA yang sudah diajukan SKPD."}
         action={user.role === "operator_skpd" && <Link href="/pra-rka/baru" className="btn btn-primary"><FilePlus2 size={16} /> Susun PRA-RKA</Link>}
       />
       <div className="mb-4 flex flex-wrap gap-2">
         <Link href="/pra-rka" className={`btn btn-sm ${pilih ? "btn-outline" : "btn-primary"}`}>Semua ({semua})</Link>
         {(Object.keys(STATUS_PRA_RKA) as PraRkaStatus[])
-          .filter((s) => !(s === "DRAFT" && user.role !== "operator_skpd" && user.role !== "admin"))
+          .filter((s) => !(s === "DRAFT" && !["operator_skpd", "kepala_bidang", "kepala_skpd", "admin"].includes(user.role)))
           .map((s) => (
             <Link key={s} href={`/pra-rka?status=${s}`} className={`btn btn-sm ${pilih === s ? "btn-primary" : "btn-outline"}`}>
               {STATUS_PRA_RKA[s].label} ({n[s] ?? 0})

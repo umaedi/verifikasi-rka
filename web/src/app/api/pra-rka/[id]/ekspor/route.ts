@@ -18,7 +18,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/pra-rka/[id]/ek
   if (auth.error) return auth.error;
   const { id } = await ctx.params;
   const d = await muatPraRka(id);
-  if (!d || !bisaLihat(auth.user, { skpdId: d.skpd.id, status: d.status })) {
+  if (!d || !bisaLihat(auth.user, d.ref)) {
     return NextResponse.json({ message: "PRA-RKA tidak ditemukan." }, { status: 404 });
   }
   const c = await dataCetak(d);

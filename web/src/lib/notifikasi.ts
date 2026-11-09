@@ -8,13 +8,16 @@ type Tx = Prisma.TransactionClient;
 type PraRingkas = {
   id: string;
   skpdId: number;
+  bidangId: number | null;
+  dibuatOlehId: string;
   subKegiatanKode: string;
   hierarki: Prisma.JsonValue;
   totalAnggaran: bigint;
   skpd: { nama: string };
 };
 
-type Pesan = { event: string; judul: string; isi: string; kepada: { role: Role; skpdId?: number } };
+type Kepada = { role: Role; skpdId?: number; bidangId?: number | null; userId?: string };
+type Pesan = { event: string; judul: string; isi: string; kepada: Kepada };
 
 function namaSub(p: PraRingkas) {
   const h = Array.isArray(p.hierarki) ? (p.hierarki as { label?: string; uraian?: string }[]) : [];
@@ -29,7 +32,10 @@ function potong(s: string, n: number) {
 /** Pesan per peristiwa alur PRA-RKA. Penerima dipilih per peran (dan SKPD). */
 function pesanAlur(aksi: string, dari: PraRkaStatus, ke: PraRkaStatus, p: PraRingkas, versi: number, catatan?: string): Pesan[] {
   const sub = potong(namaSub(p), 120);
-  const operator = { role: "operator_skpd" as const, skpdId: p.skpdId };
+  // operator bidang penyusun; PRA-RKA lama tanpa bidang: pembuatnya
+  const operator: Kepada = p.bidangId != null
+    ? { role: "operator_skpd", skpdId: p.skpdId, bidangId: p.bidangId }
+    : { role: "operator_skpd", userId: p.dibuatOlehId };
   const pemeriksa = (s: PraRkaStatus) => ({ role: s === "DIAJUKAN_BPKAD" ? "verifikator_bpkad" as const : "verifikator_bapperida" as const });
   if (aksi === "ajukan") {
     return [{
@@ -70,12 +76,21 @@ export async function antrekanNotifikasiAlur(
 ) {
   const base = process.env.APP_URL?.replace(/\/$/, "");
   for (const m of pesanAlur(aksi, dari, ke, pra, versi, catatan)) {
+    const k = m.kepada;
     const users = await tx.user.findMany({
-      where: { role: m.kepada.role, ...(m.kepada.skpdId ? { skpdId: m.kepada.skpdId } : {}) },
-      select: { siaptubaId: true },
+      where: {
+        role: k.role, aktif: true,
+        ...(k.skpdId ? { skpdId: k.skpdId } : {}), ...(k.bidangId ? { bidangId: k.bidangId } : {}), ...(k.userId ? { id: k.userId } : {}),
+      },
+      select: { siaptubaId: true, nip: true },
     });
-    // akun login dev (siaptubaId "dev-…") tidak punya pasangan di SIAPTUBA
-    const penerima = users.map((u) => u.siaptubaId).filter((x): x is string => !!x && !x.startsWith("dev-"));
+    // akun SIAPTUBA penerima: akun lokal lewat NIP -> pegawai.siaptuba_user_id; akun SSO lama
+    // memakai siaptubaId (akun login dev "dev-…" tidak punya pasangan di SIAPTUBA)
+    const nip = users.map((u) => u.nip).filter((x): x is string => !!x);
+    const pegawai = nip.length ? await tx.pegawai.findMany({ where: { nip: { in: nip } }, select: { nip: true, siaptubaUserId: true } }) : [];
+    const lewatNip = new Map(pegawai.map((g) => [g.nip, g.siaptubaUserId]));
+    const penerima = [...new Set(users.map((u) => (u.nip ? lewatNip.get(u.nip) : null) ?? u.siaptubaId)
+      .filter((x): x is string => !!x && !x.startsWith("dev-")))];
     await tx.notifikasiOutbox.create({
       data: {
         event: m.event, praRkaId: pra.id, judul: m.judul, isi: m.isi,

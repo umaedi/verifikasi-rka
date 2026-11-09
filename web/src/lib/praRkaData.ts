@@ -25,7 +25,7 @@ export type RincianView = {
 export async function muatPraRka(id: string, tx: Tx = prisma) {
   const p = await tx.praRka.findUnique({
     where: { id },
-    include: { skpd: true, rincian: { orderBy: { urutan: "asc" } } },
+    include: { skpd: true, bidang: { select: { id: true, nama: true } }, rincian: { orderBy: { urutan: "asc" } } },
   });
   if (!p) return null;
   const kodeRek = [...new Set(p.rincian.map((r) => r.rekeningKode))];
@@ -38,6 +38,9 @@ export async function muatPraRka(id: string, tx: Tx = prisma) {
   return {
     id: p.id, tahun: p.tahun, status: p.status, versi: p.versi, updatedAt: p.updatedAt.toISOString(),
     skpd: { id: p.skpd.id, kode: p.skpd.kode, nama: p.skpd.nama, kodeDummy: p.skpd.kodeDummy },
+    bidang: p.bidang,
+    // untuk bisaLihat/bisaEdit (lib/praRka.ts)
+    ref: { skpdId: p.skpdId, status: p.status, bidangId: p.bidangId, dibuatOlehId: p.dibuatOlehId },
     subKegiatanKode: p.subKegiatanKode,
     hierarki: p.hierarki as { label: string; kode: string; uraian: string }[],
     sumberDanaKode: p.sumberDanaKode, sumberDanaUraian: sd?.uraian ?? null,
@@ -78,7 +81,8 @@ export type PracekView = {
 export async function snapshotPraRka(id: string, tx: Tx = prisma) {
   const v = await muatPraRka(id, tx);
   if (!v) throw new Error(`PRA-RKA ${id} tidak ditemukan saat membuat snapshot.`);
-  const { pracek: _p, pracekStatus: _s, updatedAt: _u, ...isi } = v;
-  void _p; void _s; void _u;
+  // ref hanya untuk pemeriksaan akses; bidang ikut tercatat sebagai bagian isian
+  const { pracek: _p, pracekStatus: _s, updatedAt: _u, ref: _r, ...isi } = v;
+  void _p; void _s; void _u; void _r;
   return isi as unknown as Prisma.InputJsonValue;
 }

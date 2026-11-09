@@ -68,12 +68,23 @@ def cek(nama, kondisi, detail=""):
     gagal += 0 if kondisi else 1
 
 
+BIDANG_UJI = "Bidang Uji (test alur)"
+
+
+def bidang_uji(db, skpd):
+    """Bidang khusus uji di SKPD (operator wajib punya bidang); dihapus di akhir uji."""
+    db.execute("INSERT INTO bidang (skpd_id, nama, urutan) VALUES (%s, %s, -1) ON CONFLICT DO NOTHING", (skpd, BIDANG_UJI))
+    return db.execute("SELECT id FROM bidang WHERE skpd_id=%s AND nama=%s", (skpd, BIDANG_UJI)).fetchone()[0]
+
+
 class Sesi:
-    def __init__(self, base, role, skpd=None):
+    def __init__(self, base, role, skpd=None, bidang=None):
         self.base = base
         self.jar = http.cookiejar.CookieJar()
         self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
-        form = urllib.parse.urlencode({"role": role, "skpdId": skpd or SKPD_KOMINFO}).encode()
+        # tanpa bidang: route dev memakai bidang aktif pertama SKPD
+        form = urllib.parse.urlencode({"role": role, "skpdId": skpd or SKPD_KOMINFO,
+                                       **({"bidangId": bidang} if bidang else {})}).encode()
         self.op.open(urllib.request.Request(f"{base}/auth/dev", data=form))
 
     def api(self, metode, path, body=None):
@@ -130,7 +141,8 @@ def main():
     db.execute("DELETE FROM pra_rka WHERE sub_kegiatan_kode=%s", (SUB,))
     nip = db.execute("SELECT nip FROM pegawai WHERE skpd_id=%s ORDER BY golongan DESC LIMIT 1", (SKPD_KOMINFO,)).fetchone()[0]
 
-    op, op2 = Sesi(base, "operator_skpd", SKPD_KOMINFO), Sesi(base, "operator_skpd", SKPD_DINKES)
+    b1, b2 = bidang_uji(db, SKPD_KOMINFO), bidang_uji(db, SKPD_DINKES)
+    op, op2 = Sesi(base, "operator_skpd", SKPD_KOMINFO, b1), Sesi(base, "operator_skpd", SKPD_DINKES, b2)
     bap, bpk = Sesi(base, "verifikator_bapperida"), Sesi(base, "verifikator_bpkad")
 
     _, d = op.api("GET", "/api/master/sub-kegiatan?q=Penyediaan%20Gaji")
@@ -290,7 +302,12 @@ def main():
         print("LEWAT pencocokan SESUAI: Chrome/node tidak tersedia (CHROME_BIN)")
     cek("halaman detail dengan kartu pencocokan terbuka", op.halaman(f"/pra-rka/{pid}")[0] == 200)
 
-    print(f"\n{'SEMUA LULUS' if not gagal else f'{gagal} GAGAL'}  (PRA-RKA uji: {pid})")
+    cek("PRA-RKA uji tercatat atas bidang operator",
+        db.execute("SELECT bidang_id FROM pra_rka WHERE id=%s", (pid,)).fetchone()[0] == b1)
+    # bersihkan: PRA-RKA uji & bidang uji (akun dev kehilangan bidangnya; login berikutnya memilih ulang)
+    db.execute("DELETE FROM pra_rka WHERE sub_kegiatan_kode=%s", (SUB,))
+    db.execute("DELETE FROM bidang WHERE nama=%s AND NOT EXISTS (SELECT 1 FROM pra_rka WHERE bidang_id=bidang.id)", (BIDANG_UJI,))
+    print(f"\n{'SEMUA LULUS' if not gagal else f'{gagal} GAGAL'}  (PRA-RKA uji {pid} sudah dihapus)")
     sys.exit(1 if gagal else 0)
 
 

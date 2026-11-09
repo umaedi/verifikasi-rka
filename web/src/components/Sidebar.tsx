@@ -3,13 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpenCheck, ClipboardList, Database, FilePlus2, FileSearch, FileUp, LayoutDashboard, LogOut, Users } from "lucide-react";
+import { BookOpenCheck, Building2, ClipboardList, Database, FilePlus2, FileSearch, FileUp, KeyRound, LayoutDashboard, LogOut, Users } from "lucide-react";
 import type { Role } from "@/generated/prisma/enums";
 
 type Item = { href: string; label: string; icon: typeof LayoutDashboard; peran: readonly Role[] };
 type Grup = { header: string; items: Item[] };
 
-const SEMUA: readonly Role[] = ["admin", "operator_skpd", "verifikator_bapperida", "verifikator_bpkad"];
+const SEMUA: readonly Role[] = ["admin", "operator_skpd", "kepala_bidang", "kepala_skpd", "verifikator_bapperida", "verifikator_bpkad"];
 
 const MENU: Grup[] = [
   {
@@ -20,6 +20,7 @@ const MENU: Grup[] = [
       { href: "/pra-rka/baru", label: "Susun PRA-RKA", icon: FilePlus2, peran: ["operator_skpd"] },
     ],
   },
+  { header: "SKPD", items: [{ href: "/bidang", label: "Bidang", icon: Building2, peran: ["kepala_skpd"] }] },
   {
     header: "Verifikasi SIPD",
     items: [
@@ -34,12 +35,18 @@ const MENU: Grup[] = [
       { href: "/master", label: "Master Data", icon: Database, peran: SEMUA },
     ],
   },
-  { header: "Admin", items: [{ href: "/admin/pengguna", label: "Pengguna", icon: Users, peran: ["admin"] }] },
+  {
+    header: "Admin",
+    items: [
+      { href: "/admin/pengguna", label: "Pengguna", icon: Users, peran: ["admin"] },
+      { href: "/admin/skpd", label: "SKPD & Bidang", icon: Building2, peran: ["admin"] },
+    ],
+  },
 ];
 
 export function Sidebar({ role, pengguna }: {
   role: Role;
-  pengguna: { nama: string; peran: string; opd: string | null };
+  pengguna: { nama: string; peran: string; opd: string | null; punyaSandi: boolean };
 }) {
   const path = usePathname();
   const grup = MENU.map((g) => ({ ...g, items: g.items.filter((m) => m.peran.includes(role)) })).filter((g) => g.items.length);
@@ -98,6 +105,11 @@ export function Sidebar({ role, pengguna }: {
               {pengguna.opd ? ` · ${pengguna.opd}` : ""}
             </p>
           </div>
+          {pengguna.punyaSandi && (
+            <Link href="/akun/sandi" className="btn btn-outline btn-sm !px-2" title="Ganti kata sandi" aria-label="Ganti kata sandi">
+              <KeyRound size={16} />
+            </Link>
+          )}
           <form action="/auth/logout" method="post">
             <button className="btn btn-outline btn-sm !px-2" title="Keluar" aria-label="Keluar">
               <LogOut size={16} />

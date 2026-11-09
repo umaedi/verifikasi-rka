@@ -251,7 +251,9 @@ model PenonaktifanLampiran {
 
 enum Role {
   admin
-  operator_skpd // menyusun & mengajukan PRA-RKA SKPD sendiri
+  operator_skpd // menyusun & mengajukan PRA-RKA bidangnya sendiri
+  kepala_bidang // melihat (dan nanti menyetujui) PRA-RKA bidangnya
+  kepala_skpd // melihat seluruh PRA-RKA SKPD; nanti menyetujui dan meneruskan ke BAPPERIDA
   verifikator_bapperida // memeriksa PRA-RKA tahap perencanaan
   verifikator_bpkad // memeriksa PRA-RKA tahap penganggaran + verifikasi PDF SIPD
   none // login SSO berhasil, belum diberi akses oleh admin
@@ -289,21 +291,33 @@ enum FindingStatus {
   @@map("finding_status")
 }
 
+// Akun lokal (login NIP + kata sandi, dikelola admin). siaptubaId hanya untuk akun SSO lama/dev.
 model User {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  siaptubaId  String?   @unique @map("siaptuba_id")
-  nama        String
-  email       String?
-  photo       String?
-  opdId       String?   @map("opd_id")
-  opdNama     String?   @map("opd_nama")
-  role        Role      @default(none)
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  siaptubaId      String?   @unique @map("siaptuba_id")
+  nip             String?   @unique // username login
+  passwordHash    String?   @map("password_hash") // scrypt$N$r$p$salt$hash (src/lib/sandi.ts)
+  jabatan         String?
+  bidangId        Int?      @map("bidang_id")
+  aktif           Boolean   @default(true)
+  wajibGantiSandi Boolean   @default(false) @map("wajib_ganti_sandi")
+  // sesi yang dibuat sebelum waktu ini tidak berlaku (ganti/reset sandi, nonaktif)
+  sandiDiubahAt   DateTime? @map("sandi_diubah_at") @db.Timestamptz
+  gagalMasuk      Int       @default(0) @map("gagal_masuk")
+  terkunciSampai  DateTime? @map("terkunci_sampai") @db.Timestamptz
+  nama            String
+  email           String?
+  photo           String?
+  opdId           String?   @map("opd_id")
+  opdNama         String?   @map("opd_nama")
+  role            Role      @default(none)
   // SKPD tempat operator bekerja; dipetakan dari opd_id SSO -> bpkad_skpds.opd_id_source
-  skpdId      Int?      @map("skpd_id")
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  lastLoginAt DateTime? @map("last_login_at") @db.Timestamptz
+  skpdId          Int?      @map("skpd_id")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  lastLoginAt     DateTime? @map("last_login_at") @db.Timestamptz
 
   skpd          Skpd?               @relation(fields: [skpdId], references: [id])
+  bidang        Bidang?             @relation(fields: [bidangId], references: [id])
   documents     Document[]
   reviews       Finding[]
   auditLogs     AuditLog[]
@@ -399,8 +413,9 @@ model AuditLog {
 // ------------------------------------------------------------------ SIAPTUBA (salinan)
 // Diisi tools/sinkron_siaptuba.py dari tabel SIAPTUBA bpkad_skpds & profiles (baca saja).
 
+// Dikelola admin (awalnya disalin dari SIAPTUBA bpkad_skpds; id lama dipertahankan).
 model Skpd {
-  id          Int      @id // = bpkad_skpds.id
+  id          Int      @id @default(autoincrement()) // SKPD lama: = bpkad_skpds.id
   opdIdSource Int?     @unique @map("opd_id_source") // = opds.id, dipakai untuk memetakan opd_id SSO
   kode        String // kode SKPD format SIPD, mis. 2.16.2.20.2.21.17.0000
   kodeDummy   Boolean  @default(false) @map("kode_dummy") // kode_skpd SIAPTUBA kosong -> kode dummy
@@ -408,13 +423,31 @@ model Skpd {
   singkatan   String?
   status      String // aktif | nonaktif
   urutan      Int      @default(0)
-  sinkronAt   DateTime @map("sinkron_at") @db.Timestamptz
+  sinkronAt   DateTime @default(now()) @map("sinkron_at") @db.Timestamptz
 
   pegawai Pegawai[]
   users   User[]
   praRka  PraRka[]
+  bidang  Bidang[]
 
   @@map("skpd")
+}
+
+// Bidang/unit kerja di dalam SKPD; menentukan PRA-RKA mana yang dapat dilihat operator & kepala bidang.
+model Bidang {
+  id        Int      @id @default(autoincrement())
+  skpdId    Int      @map("skpd_id")
+  nama      String
+  aktif     Boolean  @default(true)
+  urutan    Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  skpd   Skpd     @relation(fields: [skpdId], references: [id])
+  users  User[]
+  praRka PraRka[]
+
+  @@unique([skpdId, nama])
+  @@map("bidang")
 }
 
 model Pegawai {
@@ -464,6 +497,8 @@ model PraRka {
   id                String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   tahun             Int
   skpdId            Int          @map("skpd_id")
+  // bidang penyusun; null = PRA-RKA sebelum ada bidang (terlihat oleh pembuat & kepala SKPD)
+  bidangId          Int?         @map("bidang_id")
   subKegiatanKode   String       @map("sub_kegiatan_kode")
   // snapshot nomenklatur saat disusun: urusan..sub kegiatan {kode, uraian}
   hierarki          Json
@@ -496,6 +531,7 @@ model PraRka {
   diajukanAt        DateTime?    @map("diajukan_at") @db.Timestamptz
 
   skpd        Skpd                @relation(fields: [skpdId], references: [id])
+  bidang      Bidang?             @relation(fields: [bidangId], references: [id])
   dibuatOleh  User                @relation(fields: [dibuatOlehId], references: [id])
   rincian     PraRkaRincian[]
   riwayat     PraRkaRiwayat[]
@@ -507,6 +543,7 @@ model PraRka {
 
   @@unique([tahun, skpdId, subKegiatanKode])
   @@index([status])
+  @@index([bidangId])
   @@map("pra_rka")
 }
 

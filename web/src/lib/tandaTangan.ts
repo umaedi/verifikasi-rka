@@ -49,12 +49,16 @@ export function hashSnapshot(snapshot: Prisma.JsonValue) {
 type Tx = Prisma.TransactionClient;
 
 /**
- * Identitas penandatangan pemeriksa: pegawai yang tertaut ke akun SIAPTUBA
- * (profiles.user_id). Akun tanpa tautan (mis. login dev) memakai nama akun.
+ * Identitas penandatangan: data akun lokal (nama, NIP, jabatan dari admin), dilengkapi data
+ * pegawai SIAPTUBA (nama bergelar) bila NIP-nya ada. Akun SSO lama dicari lewat profiles.user_id;
+ * akun tanpa keduanya (mis. login dev) memakai nama akun dan label peran.
  */
-export async function identitasPemeriksa(tx: Tx, user: { nama: string; role: Role; siaptubaId: string | null }) {
-  const p = user.siaptubaId ? await tx.pegawai.findFirst({ where: { siaptubaUserId: user.siaptubaId } }) : null;
-  return p
-    ? { nama: p.namaLengkap, nip: p.nip, jabatan: p.jabatan }
-    : { nama: user.nama, nip: null, jabatan: PERAN_LABEL[user.role] };
+export async function identitasPemeriksa(tx: Tx, user: { nama: string; role: Role; siaptubaId: string | null; nip: string | null; jabatan: string | null }) {
+  const p = user.nip ? await tx.pegawai.findUnique({ where: { nip: user.nip } })
+    : user.siaptubaId ? await tx.pegawai.findFirst({ where: { siaptubaUserId: user.siaptubaId } }) : null;
+  return {
+    nama: p?.namaLengkap ?? user.nama,
+    nip: user.nip ?? p?.nip ?? null,
+    jabatan: user.jabatan ?? p?.jabatan ?? PERAN_LABEL[user.role],
+  };
 }

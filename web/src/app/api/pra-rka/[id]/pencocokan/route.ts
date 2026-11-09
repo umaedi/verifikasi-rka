@@ -5,7 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { apiUser } from "@/lib/api";
 import { audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { bisaLihat } from "@/lib/praRka";
+import { bisaLihat, milikOperator, REF_AKSES } from "@/lib/praRka";
 import { uploadDir } from "@/lib/storage";
 
 const MAKS_BYTE = 25 * 1024 * 1024;
@@ -15,7 +15,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/pra-rka/[id]/pe
   const auth = await apiUser();
   if (auth.error) return auth.error;
   const { id } = await ctx.params;
-  const pra = await prisma.praRka.findUnique({ where: { id }, select: { skpdId: true, status: true } });
+  const pra = await prisma.praRka.findUnique({ where: { id }, select: REF_AKSES });
   if (!pra || !bisaLihat(auth.user, pra)) return NextResponse.json({ message: "PRA-RKA tidak ditemukan." }, { status: 404 });
   const data = await prisma.pencocokanSipd.findMany({
     where: { praRkaId: id }, orderBy: { createdAt: "desc" }, take: 10,
@@ -29,8 +29,8 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
   const auth = await apiUser(["operator_skpd"]);
   if (auth.error) return auth.error;
   const { id } = await ctx.params;
-  const pra = await prisma.praRka.findUnique({ where: { id }, select: { skpdId: true, status: true, versi: true, tahun: true } });
-  if (!pra || auth.user.skpdId !== pra.skpdId) return NextResponse.json({ message: "PRA-RKA tidak ditemukan." }, { status: 404 });
+  const pra = await prisma.praRka.findUnique({ where: { id }, select: { ...REF_AKSES, versi: true, tahun: true } });
+  if (!pra || !milikOperator(auth.user, pra)) return NextResponse.json({ message: "PRA-RKA tidak ditemukan." }, { status: 404 });
   if (pra.status !== "DISETUJUI") {
     return NextResponse.json({ message: "Pencocokan hanya untuk PRA-RKA yang sudah disetujui BPKAD." }, { status: 409 });
   }

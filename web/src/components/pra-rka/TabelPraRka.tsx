@@ -6,7 +6,7 @@ import { STATUS_PRA_RKA } from "@/lib/praRka";
 
 export type BarisPraRka = {
   id: string; status: PraRkaStatus; subKegiatanKode: string; hierarki: unknown; totalAnggaran: bigint;
-  versi: number; updatedAt: Date; skpd: { nama: string };
+  versi: number; updatedAt: Date; skpd: { nama: string }; bidang?: { nama: string } | null;
 };
 
 export function TabelPraRka({ rows, kosong }: { rows: BarisPraRka[]; kosong: string }) {
@@ -24,7 +24,7 @@ export function TabelPraRka({ rows, kosong }: { rows: BarisPraRka[]; kosong: str
                 <Link href={`/pra-rka/${r.id}`} className="font-semibold text-primary hover:underline">{sk?.uraian ?? r.subKegiatanKode}</Link>
                 <p className="font-mono text-xs text-muted">{r.subKegiatanKode}</p>
               </td>
-              <td className="text-sm">{r.skpd.nama}</td>
+              <td className="text-sm">{r.skpd.nama}{r.bidang && <p className="text-xs text-muted">{r.bidang.nama}</p>}</td>
               <td><Badge tone={st.tone}>{st.label}</Badge>{r.versi > 0 && <span className="ml-1 text-xs text-muted">v{r.versi}</span>}</td>
               <td className="text-right font-semibold text-heading">{rupiah(r.totalAnggaran)}</td>
               <td className="text-xs whitespace-nowrap text-muted">{waktu(r.updatedAt)}</td>

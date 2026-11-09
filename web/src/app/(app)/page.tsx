@@ -12,6 +12,8 @@ export const metadata = { title: "Beranda" };
 
 const PERLU: Record<string, { status: PraRkaStatus[]; judul: string; kosong: string }> = {
   operator_skpd: { status: ["REVISI", "DRAFT"], judul: "Perlu dilengkapi / direvisi", kosong: "Tidak ada PRA-RKA yang menunggu tindakan Anda." },
+  kepala_bidang: { status: ["DRAFT", "REVISI"], judul: "Sedang disusun bidang Anda", kosong: "Tidak ada PRA-RKA bidang yang sedang disusun." },
+  kepala_skpd: { status: ["DRAFT", "REVISI"], judul: "Sedang disusun bidang-bidang", kosong: "Tidak ada PRA-RKA yang sedang disusun." },
   verifikator_bapperida: { status: ["DIAJUKAN_BAPPERIDA"], judul: "Menunggu pemeriksaan BAPPERIDA", kosong: "Tidak ada antrean pemeriksaan." },
   verifikator_bpkad: { status: ["DIAJUKAN_BPKAD"], judul: "Menunggu pemeriksaan BPKAD", kosong: "Tidak ada antrean pemeriksaan." },
   admin: { status: ["DIAJUKAN_BAPPERIDA", "DIAJUKAN_BPKAD"], judul: "Sedang diperiksa", kosong: "Tidak ada PRA-RKA yang sedang diperiksa." },
@@ -26,7 +28,7 @@ export default async function Beranda() {
     prisma.praRka.aggregate({ where: { ...lingkup, status: "DISETUJUI" }, _sum: { totalAnggaran: true } }),
     prisma.praRka.findMany({
       where: { ...lingkup, status: { in: perlu.status } }, orderBy: { updatedAt: "asc" }, take: 20,
-      include: { skpd: { select: { nama: true } } },
+      include: { skpd: { select: { nama: true } }, bidang: { select: { nama: true } } },
     }),
   ]);
   const n = (s: PraRkaStatus[]) => hitung.filter((h) => s.includes(h.status)).reduce((a, h) => a + h._count._all, 0);

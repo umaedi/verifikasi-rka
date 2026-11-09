@@ -2,8 +2,9 @@
 
 Verifikasi DPPA/RKA-SKPD terhadap master Kepmendagri 050-5889/2021 beserta
 Perubahan I–IV. Spesifikasi lengkap ada di [PRD.md](PRD.md). Aplikasi berdiri
-sendiri dan ditautkan dari portal SIAPTUBA sebagai modul eksternal dengan login
-SSO ([docs/integrasi-siaptuba.md](docs/integrasi-siaptuba.md)).
+sendiri dan ditautkan dari portal SIAPTUBA sebagai modul eksternal. Login memakai
+akun lokal (NIP + kata sandi) yang dikelola admin; SSO SIAPTUBA
+([docs/integrasi-siaptuba.md](docs/integrasi-siaptuba.md)) tidak dipakai untuk saat ini.
 
 ## Status
 
@@ -62,8 +63,20 @@ npx prisma migrate deploy && npx prisma generate && cd ..
 cd web && npm run dev                              # terminal 2 → http://localhost:3000
 ```
 
-Tanpa kredensial SSO, set `AUTH_DEV_LOGIN=true` di `.env` untuk login pengembangan
-(ditolak otomatis bila `NODE_ENV=production`).
+Buat admin pertama, lalu kelola akun lain, SKPD, dan bidang dari menu Admin
+(operator dan kepala bidang wajib punya bidang):
+
+```sh
+python3 tools/pengguna.py buat --nip 198001012005011001 --nama "Nama Admin" --peran admin
+# di server: docker exec -it verifikasi-rka-worker python tools/pengguna.py buat ...
+```
+
+Kata sandi sementara dicetak sekali dan wajib diganti saat pertama masuk. `tools/pengguna.py`
+butuh Python dengan `hashlib.scrypt` (OpenSSL); Python bawaan Xcode (LibreSSL) tidak punya.
+
+Untuk pengembangan, `AUTH_DEV_LOGIN=true` di `.env` menampilkan login dev tanpa kata sandi
+(pilih peran, SKPD, bidang); ditolak bila `NODE_ENV=production` kecuali
+`AUTH_DEV_LOGIN_PRODUCTION=true` di server uji coba yang dilindungi kata sandi proxy.
 
 Notifikasi push memakai endpoint SIAPTUBA `POST /api/integrasi/verifikasi-rka/notifikasi`
 (branch SIAPTUBA `feature/notifikasi-verifikasi-rka`). Isi `SIAPTUBA_NOTIF_URL` dan
@@ -106,6 +119,7 @@ python3 tools/build_review_packets.py
 python3 tools/test_verify_dppa.py                  # mesin, master SQLite (butuh PDF sampel)
 python3 tools/test_korpus.py                       # ekstraksi 31 dokumen nyata (dpa/arsip, rka/; tidak di git)
 .venv/bin/python tools/test_alur_pra_rka.py        # alur PRA-RKA lewat API (web + worker berjalan, login dev; Chrome untuk uji pencocokan)
+python3 tools/test_akses_bidang.py                 # akun lokal, hak lihat per bidang, penguncian (web berjalan; Python dgn scrypt)
 set -a; . ./.env; set +a
 .venv/bin/python tools/test_verify_dppa.py --pg    # mesin, master PostgreSQL
 cd web && npx tsc --noEmit && npx eslint src

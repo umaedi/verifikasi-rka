@@ -1,4 +1,5 @@
 import "server-only";
+import type { Prisma } from "@/generated/prisma/client";
 import type { PraRkaStatus, Role } from "@/generated/prisma/enums";
 import type { CurrentUser } from "./auth";
 import { prisma } from "./db";
@@ -20,26 +21,47 @@ export const TAHAP: Partial<Record<PraRkaStatus, { nama: "BAPPERIDA" | "BPKAD"; 
   DIAJUKAN_BPKAD: { nama: "BPKAD", peran: "verifikator_bpkad", lanjut: "DISETUJUI" },
 };
 
-type PraRef = { skpdId: number; status: PraRkaStatus };
+/** Kolom PRA-RKA yang dibutuhkan pemeriksaan hak akses (spread ke select Prisma). */
+export const REF_AKSES = { skpdId: true, status: true, bidangId: true, dibuatOlehId: true } as const;
+
+type PraRef = { skpdId: number; status: PraRkaStatus; bidangId: number | null; dibuatOlehId: string };
+
+/** PRA-RKA milik bidang pengguna. PRA-RKA lama tanpa bidang hanya milik pembuatnya. */
+function sebidang(user: CurrentUser, p: PraRef) {
+  if (user.skpdId !== p.skpdId) return false;
+  return p.bidangId == null ? p.dibuatOlehId === user.id : p.bidangId === user.bidangId;
+}
 
 export function bisaLihat(user: CurrentUser, p: PraRef) {
-  if (user.role === "operator_skpd") return user.skpdId === p.skpdId;
+  if (user.role === "operator_skpd" || user.role === "kepala_bidang") return sebidang(user, p);
+  if (user.role === "kepala_skpd") return user.skpdId === p.skpdId;
   // pemeriksa & admin melihat semua yang sudah pernah diajukan
   return user.role === "admin" || p.status !== "DRAFT";
 }
 
 export function bisaEdit(user: CurrentUser, p: PraRef) {
-  return user.role === "operator_skpd" && user.skpdId === p.skpdId && (p.status === "DRAFT" || p.status === "REVISI");
+  return user.role === "operator_skpd" && sebidang(user, p) && (p.status === "DRAFT" || p.status === "REVISI");
 }
 
-export function bisaPeriksa(user: CurrentUser, p: PraRef) {
+/** Operator bidang pemilik: boleh mengunggah cetakan SIPD untuk pencocokan. */
+export function milikOperator(user: CurrentUser, p: PraRef) {
+  return user.role === "operator_skpd" && sebidang(user, p);
+}
+
+export function bisaPeriksa(user: CurrentUser, p: { status: PraRkaStatus }) {
   const t = TAHAP[p.status];
   return !!t && (user.role === t.peran || user.role === "admin");
 }
 
-/** Filter daftar PRA-RKA sesuai peran. */
-export function lingkupDaftar(user: CurrentUser) {
-  if (user.role === "operator_skpd") return { skpdId: user.skpdId ?? -1 };
+/** Filter daftar PRA-RKA sesuai peran (sama dengan bisaLihat). */
+export function lingkupDaftar(user: CurrentUser): Prisma.PraRkaWhereInput {
+  if (user.role === "operator_skpd" || user.role === "kepala_bidang") {
+    return {
+      skpdId: user.skpdId ?? -1,
+      OR: [{ bidangId: user.bidangId ?? -1 }, { bidangId: null, dibuatOlehId: user.id }],
+    };
+  }
+  if (user.role === "kepala_skpd") return { skpdId: user.skpdId ?? -1 };
   if (user.role === "admin") return {};
   return { status: { not: "DRAFT" as const } };
 }
