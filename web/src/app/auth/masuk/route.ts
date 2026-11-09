@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { urlApp } from "@/lib/urlApp";
 import { audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { cocokSandi } from "@/lib/sandi";
@@ -12,7 +13,7 @@ const PER_IP = new Map<string, { n: number; sampai: number }>();
 const IP_MAKS = 30, IP_JENDELA_MS = 15 * 60 * 1000;
 
 function kembali(req: NextRequest, pesan: string, nip?: string) {
-  const u = new URL("/login", req.url);
+  const u = urlApp("/login", req);
   u.searchParams.set("error", pesan);
   if (nip) u.searchParams.set("nip", nip);
   return NextResponse.redirect(u, 303);
@@ -57,5 +58,5 @@ export async function POST(req: NextRequest) {
   await prisma.user.update({ where: { id: user.id }, data: { gagalMasuk: 0, terkunciSampai: null, lastLoginAt: new Date() } });
   await audit(user.id, "login", "user", user.id, { via: "sandi", ip });
   await createSession(user.id);
-  return NextResponse.redirect(new URL(user.wajibGantiSandi ? "/akun/sandi" : "/", req.url), 303);
+  return NextResponse.redirect(urlApp(user.wajibGantiSandi ? "/akun/sandi" : "/", req), 303);
 }

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { urlApp } from "@/lib/urlApp";
 import type { Role } from "@/generated/prisma/enums";
 import { audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
@@ -51,5 +52,5 @@ export async function POST(req: NextRequest) {
   });
   await audit(user.id, "login", "user", user.id, { via: "dev", role, skpdId, bidangId });
   await createSession(user.id);
-  return NextResponse.redirect(new URL("/", req.url), 303);
+  return NextResponse.redirect(urlApp("/", req), 303);
 }
