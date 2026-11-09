@@ -9,7 +9,12 @@
     "aplikasih": "aplikasi",
     "pemeliharan": "pemeliharaan",
     "perjalan dinas": "perjalanan dinas",
-    "konsumsy": "konsumsi"
+    "konsumsy": "konsumsi",
+    "pesen": "persen",
+    "persentasi": "persentase",
+    "egoverment": "e-government",
+    "goverment": "government",
+    "infrastuktur": "infrastruktur"
   },
   "uraian_tidak_lazim": {
     "kata_kunci": [
@@ -58,5 +63,12 @@
     "info_bila_mengulang": [
       "5.1.02.01"
     ]
+  },
+  "batas_kapitalisasi": {
+    "keterangan": "Rule KLP pra-cek PRA-RKA: harga satuan pada rekening aset yang tidak memenuhi kriteria kapitalisasi (5.1.02.01.004) sama dengan/di atas batas ini disarankan dipindah ke Belanja Modal. ASUMSI Rp1.000.000 untuk peralatan dan mesin; sesuaikan dengan kebijakan akuntansi Pemkab Tulang Bawang.",
+    "rekening": [
+      "5.1.02.01.004"
+    ],
+    "nilai": 1000000
   }
 }

@@ -111,7 +111,7 @@ def pracek_pra_rka(conn, mst, kamus):
     pid = row["id"]
     t0 = time.time()
     try:
-        doc, klp = bentuk_doc(conn, pid)
+        doc, klp = bentuk_doc(conn, pid, kamus)
         temuan, cakupan = v.validate(doc, mst, kamus, date.today())
         temuan = klp + list(temuan)
         urut = {"E": 0, "W": 1, "I": 2}

@@ -3,7 +3,10 @@ Bentuk isian PRA-RKA (tabel pra_rka & pra_rka_rincian) menjadi dict berstruktur
 sama dengan hasil ekstraksi_sipd.extract(), agar rule verify_dppa.validate()
 dipakai apa adanya untuk pra-cek. Ditambah rule kelengkapan isian (KLP).
 """
+import re
 from decimal import Decimal
+
+ANGKA_RE = re.compile(r"^[\d.,\s]+$")  # satuan yang isinya hanya angka (harga terketik di kolom satuan)
 
 
 def _rp(v):
@@ -17,8 +20,9 @@ def _angka(v):
     return f"{v:,.2f}".rstrip("0").rstrip(".").replace(",", "_").replace(".", ",").replace("_", ".")
 
 
-def bentuk_doc(conn, pra_id):
-    """conn: psycopg (dict_row). Mengembalikan (doc, temuan_kelengkapan)."""
+def bentuk_doc(conn, pra_id, kamus=None):
+    """conn: psycopg (dict_row). Mengembalikan (doc, temuan_kelengkapan).
+    kamus (data/rules/kamus.json) mengaktifkan cek salah ketik isian & batas kapitalisasi."""
     p = conn.execute("SELECT p.*, s.kode AS skpd_kode, s.nama AS skpd_nama FROM pra_rka p "
                      "JOIN skpd s ON s.id = p.skpd_id WHERE p.id = %s", (pra_id,)).fetchone()
     if p is None:
@@ -88,4 +92,37 @@ def bentuk_doc(conn, pra_id):
         tambah("W", "Penandatangan belum dipilih.", "Penandatangan")
     if not (p["lokasi"] or "").strip():
         tambah("W", "Lokasi belum diisi.", "Lokasi")
+
+    # satuan berisi angka: biasanya harga terketik di kolom satuan
+    for r in rinci:
+        for f in r["koefisien"]:
+            if ANGKA_RE.match(str(f.get("satuan") or "")):
+                tambah("E", f"Satuan koefisien \"{f['satuan']}\" berupa angka; isi dengan satuan seperti Unit, "
+                            "Orang, Bulan, atau Paket (kemungkinan harga terketik di kolom satuan).", r["uraian"])
+                break
+
+    # target capaian/hasil tanpa satuan, mis. "90" -> "90 Persen"
+    for kol, label in (("capaian_target", "Capaian Program"), ("hasil_target", "Hasil")):
+        t = (p[kol] or "").strip()
+        if t and re.fullmatch(r"[\d.,]+", t):
+            tambah("W", f"Target {label} \"{t}\" tanpa satuan (mis. \"{t} Persen\").", label)
+
+    if kamus:
+        # salah ketik pada isian teks yang diketik SKPD (indikator keluaran dari master tidak diperiksa)
+        isian = (("kelompok_sasaran", "Kelompok Sasaran"), ("lokasi", "Lokasi"), ("keterangan", "Keterangan"),
+                 ("capaian_tolok_ukur", "Capaian Program"), ("capaian_target", "Capaian Program"),
+                 ("hasil_tolok_ukur", "Hasil"), ("hasil_target", "Hasil"))
+        for kol, label in isian:
+            teks = (p[kol] or "").lower()
+            for salah, benar in kamus.get("salah_ketik", {}).items():
+                if re.search(r"\b%s\b" % re.escape(salah), teks):
+                    tambah("W", f"Kemungkinan salah ketik pada {label}: \"{salah}\" → \"{benar}\".", label)
+
+        # aset di rekening "tidak memenuhi kriteria kapitalisasi" dengan harga satuan di atas batas
+        bk = kamus.get("batas_kapitalisasi") or {}
+        for r in rinci:
+            if bk and any(r["rekening_kode"].startswith(k + ".") for k in bk.get("rekening", [])) \
+                    and int(r["harga"]) >= bk["nilai"]:
+                tambah("W", f"Harga satuan {_rp(r['harga'])} di rekening aset yang tidak memenuhi kriteria kapitalisasi "
+                            f"(batas {_rp(bk['nilai'])}); pertimbangkan Belanja Modal (5.2).", r["uraian"])
     return doc, klp

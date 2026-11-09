@@ -19,9 +19,9 @@ export function AlurPersetujuan({ status, tahapRevisi }: { status: PraRkaStatus;
         const kini = i === posisi && status !== "DISETUJUI";
         return (
           <li key={l.kode} className="relative">
-            {i < LANGKAH.length - 1 && <span className={`absolute top-4 left-10 hidden h-0.5 w-[calc(100%-2.5rem)] sm:block ${selesai ? "bg-success" : "bg-line"}`} />}
+            {i < LANGKAH.length - 1 && <span className={`absolute top-4 left-10 hidden h-0.5 w-[calc(100%-2.5rem)] sm:block ${selesai ? "bg-primary" : "bg-line"}`} />}
             <span className={`relative z-[1] flex h-8 w-8 items-center justify-center rounded-full ${
-              selesai ? "bg-success text-white" : kini ? (status === "REVISI" ? "bg-danger text-white" : "bg-primary text-white") : "bg-secondary-soft text-muted"}`}>
+              selesai ? "bg-primary text-white" : kini ? (status === "REVISI" ? "bg-danger text-white" : "bg-primary-soft text-primary ring-2 ring-primary") : "bg-secondary-soft text-muted"}`}>
               {selesai ? <Check size={16} /> : kini && status === "REVISI" ? <Undo2 size={15} /> : <Circle size={10} />}
             </span>
             <p className="mt-2 font-semibold text-heading">{l.label}</p>
