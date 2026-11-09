@@ -48,12 +48,11 @@ function RingkasPagu({ pagu, total }: { pagu: InfoPagu; total: number }) {
   );
 }
 
-export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, pegawai, catatan, penandaPemeriksa, pagu }: {
+export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, catatan, penandaPemeriksa, pagu }: {
   data: PraRkaView;
   bisaEdit: boolean;
   bisaPeriksa: boolean;
   tahap: string | null;
-  pegawai: { nip: string; namaLengkap: string; jabatan: string | null }[];
   catatan: Catatan[];
   penandaPemeriksa: { nama: string; nip: string | null; jabatan: string | null } | null;
   pagu: InfoPagu;
@@ -126,14 +125,14 @@ export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, pegawai, cat
 
   const e = pracek?.jumlah.E ?? 0;
   const siapAjukan = bisaEdit && !ubah && pracekStatus === "SELESAI" && e === 0 && isian.rincian.length > 0;
-  const kepala = pegawai.find((p) => p.nip === data.penandatanganNip) ?? null;
-  const bisaAjukan = siapAjukan && !!kepala && !!ttd;
+  // D44: pengajuan diteruskan ke Kepala Bidang (PRA-RKA lama tanpa bidang: Kepala SKPD); tanpa tanda tangan operator
+  const tujuanAjukan = data.bidang ? "Kepala Bidang" : "Kepala SKPD";
 
   return (
     <div className="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="order-2 min-w-0 2xl:order-1">
         <PraRkaForm data={data} isian={isian} setIsian={setIsian} bisaEdit={bisaEdit} bisaPeriksa={bisaPeriksa}
-          pegawai={pegawai} catatan={catatan} catatanBaru={catatanBaru} setCatatanBaru={setCatatanBaru} />
+          catatan={catatan} catatanBaru={catatanBaru} setCatatanBaru={setCatatanBaru} />
       </div>
 
       <aside className="order-1 grid gap-6 lg:grid-cols-2 2xl:order-2 2xl:sticky 2xl:top-6 2xl:block 2xl:space-y-6 2xl:self-start">
@@ -154,22 +153,11 @@ export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, pegawai, cat
               <button onClick={jalankanPracek} disabled={!!sibuk || pracekStatus === "ANTRE" || pracekStatus === "PROSES"} className="btn btn-outline justify-center">
                 {sibuk === "pracek" || pracekStatus === "ANTRE" || pracekStatus === "PROSES" ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />} Pra-cek
               </button>
-              {siapAjukan && (
-                kepala ? (
-                  <div className="mt-2">
-                    <p className="mb-1 text-xs text-muted">Tanda tangan Kepala SKPD</p>
-                    <SignaturePad onChange={setTtd} disabled={!!sibuk} />
-                    <p className="text-xs"><b className="text-heading">{kepala.namaLengkap}</b><br /><span className="text-muted">NIP {kepala.nip}{kepala.jabatan ? ` · ${kepala.jabatan}` : ""}</span></p>
-                  </div>
-                ) : (
-                  <p className="rounded bg-warning-soft px-3 py-2 text-xs text-warning-ink">Pilih penandatangan (Kepala SKPD) di bagian Penandatangan lalu simpan sebelum mengajukan.</p>
-                )
-              )}
-              <button onClick={() => aksi("ajukan")} disabled={!!sibuk || !bisaAjukan} className="btn btn-primary justify-center">
-                {sibuk === "ajukan" ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Ajukan
+              <button onClick={() => aksi("ajukan")} disabled={!!sibuk || !siapAjukan} className="btn btn-primary justify-center">
+                {sibuk === "ajukan" ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Ajukan ke {tujuanAjukan}
               </button>
               {!siapAjukan && <p className="text-xs text-muted">Ajukan aktif setelah isian disimpan dan pra-cek bersih dari Error.</p>}
-              {siapAjukan && kepala && !ttd && <p className="text-xs text-muted">Bubuhkan tanda tangan Kepala SKPD untuk mengaktifkan Ajukan.</p>}
+              {siapAjukan && <p className="text-xs text-muted">Disetujui {tujuanAjukan}{data.bidang ? " lalu Kepala SKPD" : ""} sebelum diteruskan ke BAPPERIDA.</p>}
             </div>
           )}
         </Card>
@@ -219,13 +207,13 @@ export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, pegawai, cat
         </Card>
 
         {bisaPeriksa && (
-          <Card title={`Pemeriksaan ${tahap}`}>
+          <Card title={tahap === "Kepala Bidang" || tahap === "Kepala SKPD" ? `Persetujuan ${tahap}` : `Pemeriksaan ${tahap}`}>
             <p className="mb-2 text-xs text-muted">
               Tambahkan catatan per bagian/baris lewat tombol <b>Catatan</b> di form, atau catatan umum di bawah.
               {Object.keys(catatanBaru).length > 0 && <> <Badge tone="danger">{Object.keys(catatanBaru).length} catatan bagian</Badge></>}
             </p>
             <textarea value={catatanUmum} onChange={(e) => setCatatanUmum(e.target.value)} rows={4} className="input mb-3" placeholder="Catatan umum (wajib bila dikembalikan tanpa catatan bagian)" />
-            <p className="mb-1 text-xs text-muted">Tanda tangan persetujuan</p>
+            <p className="mb-1 text-xs text-muted">Tanda tangan persetujuan{tahap === "Kepala SKPD" ? " (dicetak sebagai penanda tangan RKA)" : ""}</p>
             <SignaturePad onChange={setTtd} disabled={!!sibuk} />
             {penandaPemeriksa && (
               <p className="mb-3 text-xs"><b className="text-heading">{penandaPemeriksa.nama}</b><br />

@@ -1,4 +1,5 @@
 import "server-only";
+import { labelTahap } from "./tahap";
 import { prisma } from "./db";
 import { BULAN } from "./praRkaHitung";
 import type { PraRkaView, RincianView } from "./praRkaData";
@@ -90,22 +91,26 @@ export function hierarkiDari(d: PraRkaView, label: string) {
 
 /** Data cetak lengkap: isian, baris belanja, tanda tangan versi berjalan, catatan persetujuan. */
 export async function dataCetak(d: PraRkaView) {
-  const [baris, ttd, riwayat] = await Promise.all([
+  const [baris, ttd, riwayat, kepalaAkun] = await Promise.all([
     barisBelanja(d.rincian, d.sumberDanaUraian),
     prisma.praRkaTandaTangan.findMany({
       where: { praRkaId: d.id, versi: d.versi }, orderBy: { createdAt: "asc" },
       select: { id: true, tahap: true, nama: true, nip: true, jabatan: true, snapshotSha256: true, createdAt: true },
     }),
     prisma.praRkaRiwayat.findMany({ where: { praRkaId: d.id, versi: d.versi, aksi: "setujui" }, orderBy: { createdAt: "asc" } }),
+    // sebelum disetujui Kepala SKPD: nama penanda tangan dari akun Kepala SKPD aktif (tanpa tanda tangan)
+    prisma.user.findFirst({ where: { role: "kepala_skpd", skpdId: d.skpd.id, aktif: true }, select: { nama: true, nip: true, jabatan: true } }),
   ]);
   // tanda tangan terakhir per tahap (pengajuan ulang membuat versi baru, jadi umumnya satu)
   const perTahap = new Map(ttd.map((t) => [t.tahap, t]));
   return {
     baris,
-    skpdTtd: perTahap.get("SKPD") ?? null,
-    pemeriksa: ["BAPPERIDA", "BPKAD"].map((t) => ({ tahap: t, ttd: perTahap.get(t) ?? null })),
+    // D44: Kepala SKPD menandatangani saat menyetujui; "SKPD" = tanda tangan pengajuan alur lama
+    skpdTtd: perTahap.get("KEPALA_SKPD") ?? perTahap.get("SKPD") ?? null,
+    kepalaAkun,
+    pemeriksa: ["KEPALA_BIDANG", "BAPPERIDA", "BPKAD"].map((t) => ({ tahap: t, label: labelTahap(t), ttd: perTahap.get(t) ?? null })),
     catatanPersetujuan: riwayat.filter((r) => r.catatan).map((r) => r.catatan!),
     tanggalSetuju: riwayat.at(-1)?.createdAt ?? null,
-    snapshotSha256: perTahap.get("SKPD")?.snapshotSha256 ?? null,
+    snapshotSha256: (perTahap.get("KEPALA_SKPD") ?? perTahap.get("SKPD") ?? ttd[0])?.snapshotSha256 ?? null,
   };
 }

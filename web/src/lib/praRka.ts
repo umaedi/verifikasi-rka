@@ -9,22 +9,32 @@ export const TAHUN_PRA_RKA = 2027;
 
 export const STATUS_PRA_RKA: Record<PraRkaStatus, { label: string; tone: "secondary" | "info" | "warning" | "success" | "danger" | "primary" }> = {
   DRAFT: { label: "Draft", tone: "secondary" },
+  DIAJUKAN_KABID: { label: "Menunggu Kepala Bidang", tone: "info" },
+  DIAJUKAN_KADIS: { label: "Menunggu Kepala SKPD", tone: "info" },
   DIAJUKAN_BAPPERIDA: { label: "Diperiksa BAPPERIDA", tone: "info" },
   DIAJUKAN_BPKAD: { label: "Diperiksa BPKAD", tone: "warning" },
   REVISI: { label: "Perlu revisi", tone: "danger" },
   DISETUJUI: { label: "Disetujui", tone: "success" },
 };
 
-/** Tahap pemeriksaan yang sedang berjalan dan peran yang berwenang. */
-export const TAHAP: Partial<Record<PraRkaStatus, { nama: "BAPPERIDA" | "BPKAD"; peran: Role; lanjut: PraRkaStatus }>> = {
-  DIAJUKAN_BAPPERIDA: { nama: "BAPPERIDA", peran: "verifikator_bapperida", lanjut: "DIAJUKAN_BPKAD" },
-  DIAJUKAN_BPKAD: { nama: "BPKAD", peran: "verifikator_bpkad", lanjut: "DISETUJUI" },
+export type NamaTahap = "KEPALA_BIDANG" | "KEPALA_SKPD" | "BAPPERIDA" | "BPKAD";
+
+/**
+ * Tahap persetujuan (D44): operator bidang -> Kepala Bidang -> Kepala SKPD -> BAPPERIDA -> BPKAD.
+ * nama = kolom tahap tanda tangan & catatan. Lanjutan dari Kepala SKPD ditentukan saat setujui:
+ * ke BPKAD bila revisi terakhir berasal dari BPKAD (D33), selain itu BAPPERIDA.
+ */
+export const TAHAP: Partial<Record<PraRkaStatus, { nama: NamaTahap; label: string; peran: Role; lanjut: PraRkaStatus }>> = {
+  DIAJUKAN_KABID: { nama: "KEPALA_BIDANG", label: "Kepala Bidang", peran: "kepala_bidang", lanjut: "DIAJUKAN_KADIS" },
+  DIAJUKAN_KADIS: { nama: "KEPALA_SKPD", label: "Kepala SKPD", peran: "kepala_skpd", lanjut: "DIAJUKAN_BAPPERIDA" },
+  DIAJUKAN_BAPPERIDA: { nama: "BAPPERIDA", label: "BAPPERIDA", peran: "verifikator_bapperida", lanjut: "DIAJUKAN_BPKAD" },
+  DIAJUKAN_BPKAD: { nama: "BPKAD", label: "BPKAD", peran: "verifikator_bpkad", lanjut: "DISETUJUI" },
 };
 
 /** Kolom PRA-RKA yang dibutuhkan pemeriksaan hak akses (spread ke select Prisma). */
-export const REF_AKSES = { skpdId: true, status: true, bidangId: true, dibuatOlehId: true } as const;
+export const REF_AKSES = { skpdId: true, status: true, bidangId: true, dibuatOlehId: true, sampaiPemeriksaAt: true } as const;
 
-type PraRef = { skpdId: number; status: PraRkaStatus; bidangId: number | null; dibuatOlehId: string };
+type PraRef = { skpdId: number; status: PraRkaStatus; bidangId: number | null; dibuatOlehId: string; sampaiPemeriksaAt: Date | string | null };
 
 /** PRA-RKA milik bidang pengguna. PRA-RKA lama tanpa bidang hanya milik pembuatnya. */
 function sebidang(user: CurrentUser, p: PraRef) {
@@ -35,8 +45,8 @@ function sebidang(user: CurrentUser, p: PraRef) {
 export function bisaLihat(user: CurrentUser, p: PraRef) {
   if (user.role === "operator_skpd" || user.role === "kepala_bidang") return sebidang(user, p);
   if (user.role === "kepala_skpd") return user.skpdId === p.skpdId;
-  // pemeriksa & admin melihat semua yang sudah pernah diajukan
-  return user.role === "admin" || p.status !== "DRAFT";
+  // pemeriksa melihat PRA-RKA sejak diteruskan Kepala SKPD; admin melihat semua
+  return user.role === "admin" || p.sampaiPemeriksaAt != null;
 }
 
 export function bisaEdit(user: CurrentUser, p: PraRef) {
@@ -48,9 +58,13 @@ export function milikOperator(user: CurrentUser, p: PraRef) {
   return user.role === "operator_skpd" && sebidang(user, p);
 }
 
-export function bisaPeriksa(user: CurrentUser, p: { status: PraRkaStatus }) {
+/** Berwenang menyetujui/mengembalikan pada tahap berjalan. Tahap internal SKPD hanya oleh pejabatnya. */
+export function bisaPeriksa(user: CurrentUser, p: PraRef) {
   const t = TAHAP[p.status];
-  return !!t && (user.role === t.peran || user.role === "admin");
+  if (!t) return false;
+  if (t.peran === "kepala_bidang") return user.role === "kepala_bidang" && sebidang(user, p);
+  if (t.peran === "kepala_skpd") return user.role === "kepala_skpd" && user.skpdId === p.skpdId;
+  return user.role === t.peran || user.role === "admin";
 }
 
 /** Filter daftar PRA-RKA sesuai peran (sama dengan bisaLihat). */
@@ -63,7 +77,7 @@ export function lingkupDaftar(user: CurrentUser): Prisma.PraRkaWhereInput {
   }
   if (user.role === "kepala_skpd") return { skpdId: user.skpdId ?? -1 };
   if (user.role === "admin") return {};
-  return { status: { not: "DRAFT" as const } };
+  return { sampaiPemeriksaAt: { not: null } };
 }
 
 // ------------------------------------------------------------------ kode & master

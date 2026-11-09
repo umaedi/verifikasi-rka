@@ -40,7 +40,7 @@ export async function muatPraRka(id: string, tx: Tx = prisma) {
     skpd: { id: p.skpd.id, kode: p.skpd.kode, nama: p.skpd.nama, kodeDummy: p.skpd.kodeDummy },
     bidang: p.bidang,
     // untuk bisaLihat/bisaEdit (lib/praRka.ts)
-    ref: { skpdId: p.skpdId, status: p.status, bidangId: p.bidangId, dibuatOlehId: p.dibuatOlehId },
+    ref: { skpdId: p.skpdId, status: p.status, bidangId: p.bidangId, dibuatOlehId: p.dibuatOlehId, sampaiPemeriksaAt: p.sampaiPemeriksaAt?.toISOString() ?? null },
     subKegiatanKode: p.subKegiatanKode,
     hierarki: p.hierarki as { label: string; kode: string; uraian: string }[],
     sumberDanaKode: p.sumberDanaKode, sumberDanaUraian: sd?.uraian ?? null,

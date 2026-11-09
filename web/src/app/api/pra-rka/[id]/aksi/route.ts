@@ -15,7 +15,7 @@ const Aksi = z.object({
   catatan: z.string().trim().max(2000).optional(),
   // catatan pemeriksa per bagian: umum | header | indikator | rincian:<id>
   catatanBaris: z.array(z.object({ target: z.string().max(80), isi: z.string().trim().min(1).max(2000) })).max(200).optional(),
-  // wajib untuk ajukan (Kepala SKPD) dan setujui (pemeriksa)
+  // wajib untuk setujui (Kepala Bidang, Kepala SKPD, BAPPERIDA, BPKAD); ajukan oleh operator tanpa tanda tangan
   tandaTangan: TandaTanganInput.optional(),
 });
 
@@ -36,17 +36,22 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
   let ke: PraRkaStatus;
   let versi = pra.versi;
   if (aksi === "ajukan") {
-    if (!bisaEdit(auth.user, pra)) return NextResponse.json({ message: "Hanya SKPD pemilik yang dapat mengajukan PRA-RKA berstatus Draft/Perlu revisi." }, { status: 403 });
+    if (!bisaEdit(auth.user, pra)) return NextResponse.json({ message: "Hanya operator bidang pemilik yang dapat mengajukan PRA-RKA berstatus Draft/Perlu revisi." }, { status: 403 });
     if (pra._count.rincian === 0) return NextResponse.json({ message: "Rincian belanja masih kosong." }, { status: 422 });
     if (pra.pracekStatus !== "SELESAI") return NextResponse.json({ message: "Jalankan pra-cek atas isian terakhir sebelum mengajukan." }, { status: 422 });
     const e = (pra.pracek as Pracek)?.jumlah?.E ?? 0;
     if (e > 0) return NextResponse.json({ message: `Pra-cek masih menemukan ${e} Error. Perbaiki dulu sebelum mengajukan.` }, { status: 422 });
     const salahPagu = cekPagu(await infoPagu(pra), Number(pra.totalAnggaran));
     if (salahPagu) return NextResponse.json({ message: salahPagu }, { status: 422 });
-    if (!pra.penandatanganNip) return NextResponse.json({ message: "Pilih penandatangan (Kepala SKPD) di bagian Penandatangan, simpan, lalu ajukan." }, { status: 422 });
-    // revisi kembali ke tahap yang mengembalikan; pengajuan pertama ke BAPPERIDA
-    const terakhir = await prisma.praRkaRiwayat.findFirst({ where: { praRkaId: id, aksi: "kembalikan" }, orderBy: { createdAt: "desc" } });
-    ke = pra.status === "REVISI" && terakhir?.dari === "DIAJUKAN_BPKAD" ? "DIAJUKAN_BPKAD" : "DIAJUKAN_BAPPERIDA";
+    // D44: setiap pengajuan (termasuk revisi) disetujui Kepala Bidang lalu Kepala SKPD;
+    // PRA-RKA lama tanpa bidang langsung ke Kepala SKPD
+    const [kabid, kadis] = await Promise.all([
+      pra.bidangId ? prisma.user.count({ where: { role: "kepala_bidang", bidangId: pra.bidangId, aktif: true } }) : 1,
+      prisma.user.count({ where: { role: "kepala_skpd", skpdId: pra.skpdId, aktif: true } }),
+    ]);
+    if (!kabid) return NextResponse.json({ message: "Bidang ini belum punya akun Kepala Bidang aktif. Minta admin membuatnya sebelum mengajukan." }, { status: 422 });
+    if (!kadis) return NextResponse.json({ message: "SKPD ini belum punya akun Kepala SKPD aktif. Minta admin membuatnya sebelum mengajukan." }, { status: 422 });
+    ke = pra.bidangId ? "DIAJUKAN_KABID" : "DIAJUKAN_KADIS";
     versi = pra.versi + 1;
   } else {
     const tahap = TAHAP[pra.status];
@@ -57,11 +62,18 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
       return NextResponse.json({ message: "Tuliskan catatan revisi (minimal 5 karakter) agar SKPD tahu apa yang harus diperbaiki." }, { status: 422 });
     }
     ke = aksi === "setujui" ? tahap.lanjut : "REVISI";
+    if (aksi === "setujui" && pra.status === "DIAJUKAN_KADIS") {
+      // revisi kembali ke pemeriksa yang mengembalikan (D33): BPKAD bila pengembalian terakhir dari BPKAD
+      const terakhir = await prisma.praRkaRiwayat.findFirst({
+        where: { praRkaId: id, aksi: "kembalikan", dari: { in: ["DIAJUKAN_BAPPERIDA", "DIAJUKAN_BPKAD"] } }, orderBy: { createdAt: "desc" },
+      });
+      ke = terakhir?.dari === "DIAJUKAN_BPKAD" ? "DIAJUKAN_BPKAD" : "DIAJUKAN_BAPPERIDA";
+    }
   }
 
-  // tanda tangan: pengajuan oleh Kepala SKPD, persetujuan oleh pemeriksa
+  // tanda tangan: setiap persetujuan oleh pejabat/pemeriksa yang bertindak
   let ttd: Buffer | null = null;
-  if (aksi !== "kembalikan") {
+  if (aksi === "setujui") {
     const t = bacaTandaTangan(tandaTangan);
     if ("error" in t) return NextResponse.json({ message: t.error }, { status: 422 });
     ttd = t.png;
@@ -72,23 +84,19 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
     if (aksi === "ajukan") {
       await tx.praRkaVersi.create({ data: { praRkaId: id, versi, snapshot: await snapshotPraRka(id, tx) } });
     }
-    await tx.praRka.update({ where: { id }, data: { status: ke, versi, ...(aksi === "ajukan" ? { diajukanAt: new Date() } : {}) } });
+    const keDiperiksa = (ke === "DIAJUKAN_BAPPERIDA" || ke === "DIAJUKAN_BPKAD") && !pra.sampaiPemeriksaAt;
+    await tx.praRka.update({
+      where: { id },
+      data: { status: ke, versi, ...(aksi === "ajukan" ? { diajukanAt: new Date() } : {}), ...(keDiperiksa ? { sampaiPemeriksaAt: new Date() } : {}) },
+    });
     const riwayat = await tx.praRkaRiwayat.create({ data: { praRkaId: id, aksi, dari: pra.status, ke, versi, catatan: catatan || null, actorId: auth.user.id } });
     if (ttd) {
       const snap = await tx.praRkaVersi.findUnique({ where: { praRkaId_versi: { praRkaId: id, versi } } });
       if (!snap) throw new Error(`Snapshot versi ${versi} PRA-RKA ${id} tidak ditemukan.`);
-      let penanda;
-      if (aksi === "ajukan") {
-        const kepala = await tx.pegawai.findUnique({ where: { nip: pra.penandatanganNip! } });
-        penanda = kepala
-          ? { nama: kepala.namaLengkap, nip: kepala.nip, jabatan: kepala.jabatan }
-          : { nama: pra.penandatanganNip!, nip: pra.penandatanganNip, jabatan: null };
-      } else {
-        penanda = await identitasPemeriksa(tx, auth.user);
-      }
+      const penanda = await identitasPemeriksa(tx, auth.user);
       await tx.praRkaTandaTangan.create({
         data: {
-          praRkaId: id, riwayatId: riwayat.id, tahap: aksi === "ajukan" ? "SKPD" : tahapNama!, versi, ...penanda,
+          praRkaId: id, riwayatId: riwayat.id, tahap: tahapNama!, versi, ...penanda,
           gambar: new Uint8Array(ttd), gambarSha256: sha256(ttd), snapshotSha256: hashSnapshot(snap.snapshot), actorId: auth.user.id,
         },
       });

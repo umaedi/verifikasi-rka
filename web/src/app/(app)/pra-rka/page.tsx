@@ -40,7 +40,9 @@ export default async function DaftarPage({ searchParams }: PageProps<"/pra-rka">
       <div className="mb-4 flex flex-wrap gap-2">
         <Link href="/pra-rka" className={`btn btn-sm ${pilih ? "btn-outline" : "btn-primary"}`}>Semua ({semua})</Link>
         {(Object.keys(STATUS_PRA_RKA) as PraRkaStatus[])
-          .filter((s) => !(s === "DRAFT" && !["operator_skpd", "kepala_bidang", "kepala_skpd", "admin"].includes(user.role)))
+          // tahap internal SKPD (draft, persetujuan Kepala Bidang/SKPD) tidak relevan bagi pemeriksa
+          .filter((s) => ["operator_skpd", "kepala_bidang", "kepala_skpd", "admin"].includes(user.role)
+            || !["DRAFT", "DIAJUKAN_KABID", "DIAJUKAN_KADIS"].includes(s))
           .map((s) => (
             <Link key={s} href={`/pra-rka?status=${s}`} className={`btn btn-sm ${pilih === s ? "btn-primary" : "btn-outline"}`}>
               {STATUS_PRA_RKA[s].label} ({n[s] ?? 0})

@@ -29,25 +29,33 @@ function potong(s: string, n: number) {
   return s.length > n ? `${s.slice(0, n - 1)}…` : s;
 }
 
-/** Pesan per peristiwa alur PRA-RKA. Penerima dipilih per peran (dan SKPD). */
+const NAMA_TAHAP: Partial<Record<PraRkaStatus, string>> = {
+  DIAJUKAN_KABID: "Kepala Bidang", DIAJUKAN_KADIS: "Kepala SKPD", DIAJUKAN_BAPPERIDA: "BAPPERIDA", DIAJUKAN_BPKAD: "BPKAD",
+};
+
+/** Pesan per peristiwa alur PRA-RKA (D44). Penerima dipilih per peran, SKPD, dan bidang. */
 function pesanAlur(aksi: string, dari: PraRkaStatus, ke: PraRkaStatus, p: PraRingkas, versi: number, catatan?: string): Pesan[] {
   const sub = potong(namaSub(p), 120);
+  const nilai = `versi ${versi}, ${rupiah(Number(p.totalAnggaran))}`;
   // operator bidang penyusun; PRA-RKA lama tanpa bidang: pembuatnya
   const operator: Kepada = p.bidangId != null
     ? { role: "operator_skpd", skpdId: p.skpdId, bidangId: p.bidangId }
     : { role: "operator_skpd", userId: p.dibuatOlehId };
-  const pemeriksa = (s: PraRkaStatus) => ({ role: s === "DIAJUKAN_BPKAD" ? "verifikator_bpkad" as const : "verifikator_bapperida" as const });
+  const kepada = (s: PraRkaStatus): Kepada =>
+    s === "DIAJUKAN_KABID" ? { role: "kepala_bidang", skpdId: p.skpdId, bidangId: p.bidangId }
+      : s === "DIAJUKAN_KADIS" ? { role: "kepala_skpd", skpdId: p.skpdId }
+      : { role: s === "DIAJUKAN_BPKAD" ? "verifikator_bpkad" : "verifikator_bapperida" };
+  const menunggu = (s: PraRkaStatus) =>
+    s === "DIAJUKAN_KABID" || s === "DIAJUKAN_KADIS" ? `menunggu persetujuan ${NAMA_TAHAP[s]}` : `menunggu pemeriksaan ${NAMA_TAHAP[s]}`;
+
   if (aksi === "ajukan") {
-    return [{
-      event: "pra_rka.diajukan", judul: `PRA-RKA menunggu pemeriksaan ${ke === "DIAJUKAN_BPKAD" ? "BPKAD" : "BAPPERIDA"}`,
-      isi: `${p.skpd.nama} mengajukan ${sub} (versi ${versi}, ${rupiah(Number(p.totalAnggaran))}).`, kepada: pemeriksa(ke),
-    }];
+    return [{ event: "pra_rka.diajukan", judul: `PRA-RKA ${menunggu(ke)}`, isi: `${p.skpd.nama} mengajukan ${sub} (${nilai}).`, kepada: kepada(ke) }];
   }
-  const tahap = dari === "DIAJUKAN_BPKAD" ? "BPKAD" : "BAPPERIDA";
   if (aksi === "kembalikan") {
     return [{
       event: "pra_rka.dikembalikan", judul: "PRA-RKA perlu revisi",
-      isi: `${tahap} mengembalikan ${sub}${catatan ? `: ${potong(catatan, 200)}` : "; lihat catatan per bagian."}`, kepada: operator,
+      isi: `${NAMA_TAHAP[dari] ?? "Pemeriksa"} mengembalikan ${sub}${catatan ? `: ${potong(catatan, 200)}` : "; lihat catatan per bagian."}`,
+      kepada: operator,
     }];
   }
   if (ke === "DISETUJUI") {
@@ -57,11 +65,17 @@ function pesanAlur(aksi: string, dari: PraRkaStatus, ke: PraRkaStatus, p: PraRin
       kepada: operator,
     }];
   }
+  if (dari === "DIAJUKAN_KABID") {
+    return [{ event: "pra_rka.disetujui_kabid", judul: `PRA-RKA ${menunggu(ke)}`, isi: `Kepala Bidang menyetujui ${sub} (${nilai}).`, kepada: kepada(ke) }];
+  }
+  if (dari === "DIAJUKAN_KADIS") {
+    return [
+      { event: "pra_rka.diteruskan", judul: `PRA-RKA ${menunggu(ke)}`, isi: `Kepala ${p.skpd.nama} meneruskan ${sub} (${nilai}).`, kepada: kepada(ke) },
+      { event: "pra_rka.disetujui_kadis", judul: "PRA-RKA disetujui Kepala SKPD", isi: `${sub} diteruskan ke ${NAMA_TAHAP[ke]} untuk diperiksa.`, kepada: operator },
+    ];
+  }
   return [
-    {
-      event: "pra_rka.diteruskan", judul: "PRA-RKA menunggu pemeriksaan BPKAD",
-      isi: `BAPPERIDA menyetujui ${sub} dari ${p.skpd.nama} (versi ${versi}, ${rupiah(Number(p.totalAnggaran))}).`, kepada: pemeriksa(ke),
-    },
+    { event: "pra_rka.diteruskan", judul: `PRA-RKA ${menunggu(ke)}`, isi: `BAPPERIDA menyetujui ${sub} dari ${p.skpd.nama} (${nilai}).`, kepada: kepada(ke) },
     { event: "pra_rka.disetujui_bapperida", judul: "PRA-RKA disetujui BAPPERIDA", isi: `${sub} diteruskan ke BPKAD untuk diperiksa.`, kepada: operator },
   ];
 }

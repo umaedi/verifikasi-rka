@@ -29,6 +29,7 @@ from psycopg.types.json import Jsonb
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 import verify_dppa as v  # noqa: E402
+import pra_rka_doc  # noqa: E402
 from pra_rka_doc import bentuk_doc, kolom_temuan  # noqa: E402
 import cocok_sipd  # noqa: E402
 from envfile import load_env, require  # noqa: E402
@@ -47,7 +48,8 @@ def now_iso():
 
 def engine_version():
     h = hashlib.sha256()
-    for p in (os.path.abspath(v.__file__), v.KAMUS):
+    # rule pra-cek PRA-RKA (KLP, PAGU) ada di pra_rka_doc: ikut menentukan versi mesin
+    for p in (os.path.abspath(v.__file__), v.KAMUS, os.path.abspath(pra_rka_doc.__file__)):
         with open(p, "rb") as f:
             h.update(f.read())
     return h.hexdigest()[:12]

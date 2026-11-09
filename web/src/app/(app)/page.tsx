@@ -13,11 +13,11 @@ export const metadata = { title: "Beranda" };
 
 const PERLU: Record<string, { status: PraRkaStatus[]; judul: string; kosong: string }> = {
   operator_skpd: { status: ["REVISI", "DRAFT"], judul: "Perlu dilengkapi / direvisi", kosong: "Tidak ada PRA-RKA yang menunggu tindakan Anda." },
-  kepala_bidang: { status: ["DRAFT", "REVISI"], judul: "Sedang disusun bidang Anda", kosong: "Tidak ada PRA-RKA bidang yang sedang disusun." },
-  kepala_skpd: { status: ["DRAFT", "REVISI"], judul: "Sedang disusun bidang-bidang", kosong: "Tidak ada PRA-RKA yang sedang disusun." },
+  kepala_bidang: { status: ["DIAJUKAN_KABID"], judul: "Menunggu persetujuan Anda", kosong: "Tidak ada PRA-RKA bidang yang menunggu persetujuan." },
+  kepala_skpd: { status: ["DIAJUKAN_KADIS"], judul: "Menunggu persetujuan Anda", kosong: "Tidak ada PRA-RKA yang menunggu persetujuan." },
   verifikator_bapperida: { status: ["DIAJUKAN_BAPPERIDA"], judul: "Menunggu pemeriksaan BAPPERIDA", kosong: "Tidak ada antrean pemeriksaan." },
   verifikator_bpkad: { status: ["DIAJUKAN_BPKAD"], judul: "Menunggu pemeriksaan BPKAD", kosong: "Tidak ada antrean pemeriksaan." },
-  admin: { status: ["DIAJUKAN_BAPPERIDA", "DIAJUKAN_BPKAD"], judul: "Sedang diperiksa", kosong: "Tidak ada PRA-RKA yang sedang diperiksa." },
+  admin: { status: ["DIAJUKAN_KABID", "DIAJUKAN_KADIS", "DIAJUKAN_BAPPERIDA", "DIAJUKAN_BPKAD"], judul: "Sedang dalam persetujuan", kosong: "Tidak ada PRA-RKA yang sedang dalam persetujuan." },
 };
 
 export default async function Beranda() {
@@ -43,11 +43,12 @@ export default async function Beranda() {
     <>
       <PageHeader
         title={`Selamat datang, ${user.nama.split(" ")[0]}`}
-        subtitle={`Penyusunan dan persetujuan PRA-RKA Tahun Anggaran ${TAHUN_PRA_RKA}: SKPD → BAPPERIDA → BPKAD → SIPD.`}
+        subtitle={`Penyusunan dan persetujuan PRA-RKA Tahun Anggaran ${TAHUN_PRA_RKA}: bidang → Kepala Bidang → Kepala SKPD → BAPPERIDA → BPKAD → SIPD.`}
         action={user.role === "operator_skpd" && <Link href="/pra-rka/baru" className="btn btn-primary"><FilePlus2 size={16} /> Susun PRA-RKA</Link>}
       />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+      <div className="mb-6 grid gap-4 sm:grid-cols-3 xl:grid-cols-6">
         <StatCard label="Draft / revisi" value={n(["DRAFT", "REVISI"])} />
+        <StatCard label="Persetujuan SKPD" value={n(["DIAJUKAN_KABID", "DIAJUKAN_KADIS"])} hint="Kepala Bidang / Kepala SKPD" />
         <StatCard label="Diperiksa BAPPERIDA" value={n(["DIAJUKAN_BAPPERIDA"])} />
         <StatCard label="Diperiksa BPKAD" value={n(["DIAJUKAN_BPKAD"])} />
         <StatCard label="Disetujui" value={n(["DISETUJUI"])} />

@@ -5,6 +5,7 @@ import { useMemo, useState } from "react";
 import { Combobox } from "@/components/Combobox";
 import { rupiah } from "@/lib/format";
 import { BULAN, jumlahDari, PPN_PILIHAN, volumeDari, type Faktor } from "@/lib/praRkaHitung";
+import { labelTahap } from "@/lib/tahap";
 import type { RekeningPilihan } from "@/app/api/master/rekening/route";
 import type { PraRkaView } from "@/lib/praRkaData";
 import { RekeningGrup, RekeningKeterangan } from "./RekeningKeterangan";
@@ -74,7 +75,7 @@ function CatatanTampil({ daftar }: { daftar: Catatan[] }) {
       {daftar.map((c) => (
         <p key={c.id} className="flex gap-1.5 rounded bg-danger-soft px-2.5 py-1.5 text-xs text-danger-ink">
           <MessageSquareWarning size={13} className="mt-0.5 shrink-0" />
-          <span><b>{c.tahap} (v{c.versi}):</b> {c.isi}</span>
+          <span><b>{labelTahap(c.tahap)} (v{c.versi}):</b> {c.isi}</span>
         </p>
       ))}
     </div>
@@ -111,13 +112,12 @@ function KotakCatatan({ target, catatanBaru, setCatatanBaru }: { target: string;
   );
 }
 
-export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, pegawai, catatan, catatanBaru, setCatatanBaru }: {
+export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, catatan, catatanBaru, setCatatanBaru }: {
   data: PraRkaView;
   isian: Isian;
   setIsian: (f: (i: Isian) => Isian) => void;
   bisaEdit: boolean;
   bisaPeriksa: boolean;
-  pegawai: { nip: string; namaLengkap: string; jabatan: string | null }[];
   catatan: Catatan[];
   catatanBaru: Record<string, string>;
   setCatatanBaru: (f: (c: Record<string, string>) => Record<string, string>) => void;
@@ -214,13 +214,7 @@ export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, pegaw
             <label className="label">Prakiraan maju {data.tahun + 1} <span className="normal-case text-muted">(input manual)</span></label>
             <AngkaInput disabled={ro} value={isian.alokasiBerikut} onChange={(v) => set("alokasiBerikut", v)} />
           </div>
-          <div data-kolom="penandatangan">
-            <label className="label">Penandatangan (pegawai SKPD)</label>
-            <select className="input" disabled={ro} value={isian.penandatanganNip} onChange={(e) => set("penandatanganNip", e.target.value)}>
-              <option value="">— pilih —</option>
-              {pegawai.map((p) => <option key={p.nip} value={p.nip}>{p.namaLengkap} — {p.jabatan}</option>)}
-            </select>
-          </div>
+          {/* D44: penanda tangan RKA = Kepala SKPD yang menyetujui (tanda tangannya sendiri); tidak dipilih operator */}
         </div>
       </Bagian>
 

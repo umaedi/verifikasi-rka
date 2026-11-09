@@ -114,8 +114,7 @@ def bentuk_doc(conn, pra_id, kamus=None):
     for r in rinci:
         if int(r["harga"]) <= 0:
             tambah("E", "Harga item Rp0.", r["uraian"], f"rincian:{r['id']}:harga")
-    if not p["penandatangan_nip"]:
-        tambah("W", "Penandatangan belum dipilih.", "Penandatangan", "penandatangan")
+    # penanda tangan RKA = Kepala SKPD yang menyetujui (D44); tidak lagi dipilih operator
     if not (p["lokasi"] or "").strip():
         tambah("W", "Lokasi belum diisi.", "Lokasi", "lokasi")
 

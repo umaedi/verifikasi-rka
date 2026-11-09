@@ -514,6 +514,8 @@ model Pegawai {
 
 enum PraRkaStatus {
   DRAFT
+  DIAJUKAN_KABID // menunggu persetujuan Kepala Bidang (D44)
+  DIAJUKAN_KADIS // menunggu persetujuan Kepala SKPD, lalu diteruskan ke BAPPERIDA
   DIAJUKAN_BAPPERIDA
   DIAJUKAN_BPKAD
   REVISI // dikembalikan pemeriksa, dapat diedit SKPD lalu diajukan ulang
@@ -568,6 +570,8 @@ model PraRka {
   createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz
   updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz
   diajukanAt        DateTime?    @map("diajukan_at") @db.Timestamptz
+  // pertama kali diteruskan Kepala SKPD ke pemeriksa: sejak itu terlihat oleh BAPPERIDA/BPKAD
+  sampaiPemeriksaAt DateTime?    @map("sampai_pemeriksa_at") @db.Timestamptz
 
   skpd        Skpd                @relation(fields: [skpdId], references: [id])
   bidang      Bidang?             @relation(fields: [bidangId], references: [id])

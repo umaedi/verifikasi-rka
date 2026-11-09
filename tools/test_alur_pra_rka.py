@@ -211,31 +211,53 @@ def main():
     cek("pra-cek selesai tanpa Error", d["pracekStatus"] == "SELESAI" and d["pracek"]["jumlah"]["E"] == 0, d["pracek"])
     cek("pra-cek: VR-17 PPN 0% jasa konsultansi & VR-16 spesifikasi", {("W", "VR-17"), ("W", "VR-16")} <= rules, rules)
 
-    st, _ = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan"})
-    cek("ajukan tanpa tanda tangan Kepala SKPD ditolak (422)", st == 422)
-    st, _ = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan", "tandaTangan": {"png": TTD["png"], "titik": 3}})
-    cek("tanda tangan terlalu pendek ditolak (422)", st == 422)
-    st, _ = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan", "tandaTangan": {"png": "data:image/png;base64,QUJDRA==", "titik": 99}})
-    cek("tanda tangan bukan PNG ditolak (422)", st == 422)
+    def aksi(sesi, nama, **kw):
+        return sesi.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": nama, **kw})
+
     # pagu diturunkan setelah pra-cek bersih: server tetap menolak saat ajukan
     db.execute("UPDATE pagu_bidang SET nilai=1000000 WHERE bidang_id=%s", (b1,))
-    st, d = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan", "tandaTangan": TTD})
+    st, d = aksi(op, "ajukan")
     cek("ajukan melebihi pagu bidang ditolak server (422)", st == 422 and "melebihi pagu bidang" in d.get("message", ""), (st, d))
     db.execute("UPDATE pagu_bidang SET nilai=%s WHERE bidang_id=%s", (PAGU_BESAR, b1))
-    st, d = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan", "tandaTangan": TTD})
-    cek("ajukan -> BAPPERIDA", st == 200 and d["status"] == "DIAJUKAN_BAPPERIDA", d)
+    db.execute("UPDATE users SET bidang_id=NULL WHERE role='kepala_bidang' AND bidang_id=%s", (b1,))
+    st, d = aksi(op, "ajukan")
+    cek("ajukan saat bidang belum punya Kepala Bidang ditolak (422)", st == 422 and "Kepala Bidang" in d.get("message", ""), (st, d))
+
+    # D44: operator -> Kepala Bidang -> Kepala SKPD -> BAPPERIDA -> BPKAD; operator tidak menandatangani
+    kabid, kadis = Sesi(base, "kepala_bidang", SKPD_KOMINFO, b1), Sesi(base, "kepala_skpd", SKPD_KOMINFO)
+    st, d = aksi(op, "ajukan")
+    cek("ajukan (tanpa tanda tangan) -> menunggu Kepala Bidang, versi 1", st == 200 and d == {"status": "DIAJUKAN_KABID", "versi": 1}, d)
+    cek("BAPPERIDA belum melihat PRA-RKA di tahap Kepala Bidang (404)", bap.halaman(f"/pra-rka/{pid}")[0] == 404)
+    st, _ = aksi(kadis, "setujui", tandaTangan=TTD)
+    cek("Kepala SKPD belum berwenang di tahap Kepala Bidang (403)", st == 403)
+    st, _ = aksi(op, "ajukan")
+    cek("operator tidak dapat mengajukan dua kali (403)", st == 403)
+    st, _ = aksi(kabid, "setujui")
+    cek("Kepala Bidang setujui tanpa tanda tangan ditolak (422)", st == 422)
+    st, _ = aksi(kabid, "setujui", tandaTangan={"png": TTD["png"], "titik": 3})
+    cek("tanda tangan terlalu pendek ditolak (422)", st == 422)
+    st, _ = aksi(kabid, "setujui", tandaTangan={"png": "data:image/png;base64,QUJDRA==", "titik": 99})
+    cek("tanda tangan bukan PNG ditolak (422)", st == 422)
+    st, d = aksi(kabid, "setujui", tandaTangan=TTD)
+    cek("Kepala Bidang setujui -> menunggu Kepala SKPD", st == 200 and d["status"] == "DIAJUKAN_KADIS", d)
+    st, _ = aksi(kabid, "setujui", tandaTangan=TTD)
+    cek("Kepala Bidang tidak dapat menyetujui tahap Kepala SKPD (403)", st == 403)
+    st, d = aksi(kadis, "setujui", tandaTangan=TTD)
+    cek("Kepala SKPD setujui -> BAPPERIDA", st == 200 and d["status"] == "DIAJUKAN_BAPPERIDA", d)
+    cek("BAPPERIDA melihat PRA-RKA setelah diteruskan Kepala SKPD", bap.halaman(f"/pra-rka/{pid}")[0] == 200)
+
     st, _ = op.unggah(f"/api/pra-rka/{pid}/pencocokan", "sipd.pdf", b"%PDF-1.4\n%%EOF\n")
     cek("unggah cetakan SIPD sebelum disetujui BPKAD ditolak (409)", st == 409)
-    st, _ = bpk.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "setujui", "tandaTangan": TTD})
+    st, _ = aksi(bpk, "setujui", tandaTangan=TTD)
     cek("BPKAD belum berwenang di tahap BAPPERIDA (403)", st == 403)
-    st, _ = bap.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "kembalikan"})
+    st, _ = aksi(bap, "kembalikan")
     cek("kembalikan tanpa catatan ditolak (422)", st == 422)
     st, _ = bap.api("POST", f"/api/pra-rka/{pid}/aksi", "bukan json{")
     cek("body bukan JSON -> 400", st in (400, 422))
 
     rid = db.execute("SELECT id FROM pra_rka_rincian WHERE pra_rka_id=%s AND rekening_kode LIKE '5.1.02%%'", (pid,)).fetchone()[0]
-    st, d = bap.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "kembalikan", "catatan": "Konsultansi perlu justifikasi Renja.",
-                                                         "catatanBaris": [{"target": f"rincian:{rid}", "isi": "Lengkapi ruang lingkup konsultansi"}]})
+    st, d = aksi(bap, "kembalikan", catatan="Konsultansi perlu justifikasi Renja.",
+                 catatanBaris=[{"target": f"rincian:{rid}", "isi": "Lengkapi ruang lingkup konsultansi"}])
     cek("BAPPERIDA kembalikan dengan catatan baris -> REVISI", st == 200 and d["status"] == "REVISI", d)
 
     isian["rincian"][2].update(id=str(rid), spesifikasi="Analisis kebutuhan & desain sistem kepegawaian, 2 tenaga ahli, 6 bulan")
@@ -244,48 +266,73 @@ def main():
     cek("revisi disimpan; id baris dipertahankan (catatan tetap tertaut)", st == 200 and ada == 1)
     op.api("POST", f"/api/pra-rka/{pid}/pracek")
     tunggu_pracek(op, pid)
-    st, d = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan", "tandaTangan": TTD})
-    cek("ajukan ulang -> kembali ke BAPPERIDA (yang mengembalikan), versi 2", st == 200 and d == {"status": "DIAJUKAN_BAPPERIDA", "versi": 2}, d)
+    st, d = aksi(op, "ajukan")
+    cek("ajukan ulang revisi -> kembali ke Kepala Bidang, versi 2", st == 200 and d == {"status": "DIAJUKAN_KABID", "versi": 2}, d)
+    st, d = aksi(kabid, "kembalikan", catatan="Perjelas keluaran konsultansi sebelum diteruskan.")
+    cek("Kepala Bidang kembalikan -> REVISI", st == 200 and d["status"] == "REVISI", d)
+    st, d = aksi(op, "ajukan")
+    cek("ajukan lagi -> Kepala Bidang, versi 3", st == 200 and d == {"status": "DIAJUKAN_KABID", "versi": 3}, d)
+    aksi(kabid, "setujui", tandaTangan=TTD)
+    st, d = aksi(kadis, "setujui", tandaTangan=TTD)
+    cek("disetujui ulang Kepala SKPD -> kembali ke BAPPERIDA (yang mengembalikan, D33)", st == 200 and d["status"] == "DIAJUKAN_BAPPERIDA", d)
 
-    st, _ = bap.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "setujui", "catatan": "Sesuai Renja 2027"})
+    st, _ = aksi(bap, "setujui", catatan="Sesuai Renja 2027")
     cek("setujui tanpa tanda tangan ditolak (422)", st == 422)
-    st, d = bap.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "setujui", "catatan": "Sesuai Renja 2027", "tandaTangan": TTD})
+    st, d = aksi(bap, "setujui", catatan="Sesuai Renja 2027", tandaTangan=TTD)
     cek("BAPPERIDA setujui -> BPKAD", st == 200 and d["status"] == "DIAJUKAN_BPKAD", d)
-    st, d = bpk.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "setujui", "tandaTangan": TTD})
+    st, d = aksi(bpk, "setujui", tandaTangan=TTD)
     cek("BPKAD setujui -> DISETUJUI", st == 200 and d["status"] == "DISETUJUI", d)
     st, _ = op.api("PUT", f"/api/pra-rka/{pid}", isian)
     cek("PRA-RKA disetujui terkunci (403)", st == 403)
 
     cek("halaman PRA-RKA milik SKPD lain: 404", op2.halaman(f"/pra-rka/{pid}")[0] == 404)
     cek("operator tidak dapat membuka verifikasi PDF (404)", op.halaman("/verifikasi")[0] == 404)
-    for s, nama in ((op, "operator"), (bap, "BAPPERIDA"), (bpk, "BPKAD")):
+    for s, nama in ((op, "operator"), (kabid, "Kepala Bidang"), (kadis, "Kepala SKPD"), (bap, "BAPPERIDA"), (bpk, "BPKAD")):
         cek(f"beranda & daftar terbuka untuk {nama}", s.halaman("/")[0] == 200 and s.halaman("/pra-rka")[0] == 200)
 
     versi = db.execute("SELECT count(*) FROM pra_rka_versi WHERE pra_rka_id=%s", (pid,)).fetchone()[0]
     catatan = db.execute("SELECT count(*) FROM pra_rka_catatan WHERE pra_rka_id=%s", (pid,)).fetchone()[0]
-    cek("snapshot 2 versi pengajuan & 1 catatan baris tersimpan", versi == 2 and catatan == 1, (versi, catatan))
-    ttd = db.execute("SELECT id, tahap, versi, nip, gambar_sha256, snapshot_sha256 FROM pra_rka_tanda_tangan "
+    cek("snapshot 3 versi pengajuan & 1 catatan baris tersimpan", versi == 3 and catatan == 1, (versi, catatan))
+    ttd = db.execute("SELECT id, tahap, versi, jabatan, gambar_sha256, snapshot_sha256 FROM pra_rka_tanda_tangan "
                      "WHERE pra_rka_id=%s ORDER BY created_at", (pid,)).fetchall()
-    cek("4 tanda tangan: SKPD v1, SKPD v2, BAPPERIDA v2, BPKAD v2",
-        [(t[1], t[2]) for t in ttd] == [("SKPD", 1), ("SKPD", 2), ("BAPPERIDA", 2), ("BPKAD", 2)], ttd)
-    cek("tanda tangan SKPD atas nama penandatangan (NIP Kepala SKPD)", ttd and ttd[0][3] == nip, ttd and ttd[0][3])
+    cek("6 tanda tangan: Kepala Bidang & Kepala SKPD v1, lalu Kepala Bidang, Kepala SKPD, BAPPERIDA, BPKAD v3",
+        [(t[1], t[2]) for t in ttd] == [("KEPALA_BIDANG", 1), ("KEPALA_SKPD", 1), ("KEPALA_BIDANG", 3), ("KEPALA_SKPD", 3),
+                                        ("BAPPERIDA", 3), ("BPKAD", 3)], ttd)
+    cek("tanda tangan Kepala SKPD atas nama akun Kepala SKPD", ttd and ttd[1][3] == "Kepala SKPD", ttd and ttd[1][3])
     h_png = hashlib.sha256(base64.b64decode(TTD["png"].split(",", 1)[1])).hexdigest()
     cek("SHA-256 gambar tersimpan sesuai", all(t[4] == h_png for t in ttd))
-    cek("persetujuan v2 mengikat snapshot yang sama dengan pengajuan v2", len({t[5] for t in ttd[1:]}) == 1 and ttd[0][5] != ttd[1][5])
+    cek("persetujuan v3 mengikat snapshot yang sama; berbeda dari v1", len({t[5] for t in ttd[2:]}) == 1 and ttd[0][5] != ttd[2][5])
     st, _ = bpk.halaman(f"/api/pra-rka/{pid}/tanda-tangan/{ttd[-1][0]}")
     cek("gambar tanda tangan dapat dibuka pemeriksa", st == 200)
     st, _ = op2.halaman(f"/api/pra-rka/{pid}/tanda-tangan/{ttd[-1][0]}")
     cek("gambar tanda tangan tidak dapat dibuka SKPD lain (404)", st == 404)
     cek("halaman detail beserta riwayat tanda tangan terbuka", op.halaman(f"/pra-rka/{pid}")[0] == 200
         and bpk.halaman(f"/pra-rka/{pid}")[0] == 200)
-    cek("cetak RKA terbuka untuk SKPD pemilik & BPKAD", op.halaman(f"/cetak/pra-rka/{pid}")[0] == 200
-        and bpk.halaman(f"/cetak/pra-rka/{pid}")[0] == 200)
+    with op.op.open(f"{base}/cetak/pra-rka/{pid}") as r:
+        html = r.read().decode()
+    cek("cetak RKA: penanda tangan dari tanda tangan Kepala SKPD, tabel pemeriksa memuat Kepala Bidang",
+        f"/tanda-tangan/{ttd[3][0]}" in html and "Kepala Bidang" in html)
+    cek("cetak RKA terbuka untuk BPKAD", bpk.halaman(f"/cetak/pra-rka/{pid}")[0] == 200)
     cek("cetak RKA milik SKPD lain: 404", op2.halaman(f"/cetak/pra-rka/{pid}")[0] == 404)
     cek("ekspor Excel PRA-RKA", bpk.halaman(f"/api/pra-rka/{pid}/ekspor")[0] == 200)
     ev = db.execute("SELECT event, status FROM notifikasi_outbox WHERE pra_rka_id=%s ORDER BY created_at", (pid,)).fetchall()
-    cek("outbox notifikasi per peristiwa alur", [e[0] for e in ev] == [
-        "pra_rka.diajukan", "pra_rka.dikembalikan", "pra_rka.diajukan", "pra_rka.diteruskan",
-        "pra_rka.disetujui_bapperida", "pra_rka.disetujui"], ev)
+
+    def urut(seq):
+        """Dua pesan dari satu aksi (dicatat berurutan dalam satu transaksi) dinormalkan urutannya."""
+        pasangan = ({"pra_rka.diteruskan", "pra_rka.disetujui_kadis"}, {"pra_rka.diteruskan", "pra_rka.disetujui_bapperida"})
+        out, i = [], 0
+        while i < len(seq):
+            if i + 1 < len(seq) and {seq[i], seq[i + 1]} in pasangan:
+                out += sorted(seq[i:i + 2])
+                i += 2
+            else:
+                out.append(seq[i])
+                i += 1
+        return out
+    cek("outbox notifikasi per peristiwa alur", urut([e[0] for e in ev]) == urut([
+        "pra_rka.diajukan", "pra_rka.disetujui_kabid", "pra_rka.diteruskan", "pra_rka.disetujui_kadis", "pra_rka.dikembalikan",
+        "pra_rka.diajukan", "pra_rka.dikembalikan", "pra_rka.diajukan", "pra_rka.disetujui_kabid", "pra_rka.diteruskan",
+        "pra_rka.disetujui_kadis", "pra_rka.diteruskan", "pra_rka.disetujui_bapperida", "pra_rka.disetujui"]), [e[0] for e in ev])
     cek("akun dev tanpa pasangan SIAPTUBA: notifikasi DILEWATI", all(e[1] == "DILEWATI" for e in ev), ev)
     if args.siaptuba_user:
         nid = db.execute("INSERT INTO notifikasi_outbox (event, pra_rka_id, judul, isi, url, penerima, data) VALUES "

@@ -155,13 +155,13 @@ export default async function CetakPraRka({ params }: PageProps<"/cetak/pra-rka/
               <td colSpan={3} style={{ height: 150 }} />
               <td colSpan={4} className="c" style={{ fontSize: "9pt", verticalAlign: "top" }}>
                 Kab. Tulang Bawang, {c.skpdTtd ? tanggal(c.skpdTtd.createdAt) : ".............................."}<br />
-                {c.skpdTtd?.jabatan ?? kepala?.jabatan ?? `Kepala ${d.skpd.nama}`}
+                {c.skpdTtd?.jabatan ?? c.kepalaAkun?.jabatan ?? kepala?.jabatan ?? `Kepala ${d.skpd.nama}`}
                 <div style={{ height: 72, display: "flex", alignItems: "center", justifyContent: "center" }}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- gambar privat lewat API ber-otorisasi */}
                   {c.skpdTtd && <img src={imgTtd(c.skpdTtd.id)} alt="Tanda tangan Kepala SKPD" style={{ maxHeight: 70 }} />}
                 </div>
-                {c.skpdTtd?.nama ?? kepala?.namaLengkap ?? ".............................."}<br />
-                NIP. {c.skpdTtd?.nip ?? kepala?.nip ?? ""}
+                {c.skpdTtd?.nama ?? c.kepalaAkun?.nama ?? kepala?.namaLengkap ?? ".............................."}<br />
+                NIP. {c.skpdTtd?.nip ?? c.kepalaAkun?.nip ?? kepala?.nip ?? ""}
               </td>
             </tr>
           </tbody>
@@ -169,7 +169,7 @@ export default async function CetakPraRka({ params }: PageProps<"/cetak/pra-rka/
 
         <table>
           <tbody>
-            <tr><td style={{ width: "13%" }}>Pembahasan</td><td style={{ width: 16 }} className="c">:</td><td>Pemeriksaan PRA-RKA oleh BAPPERIDA dan BPKAD</td></tr>
+            <tr><td style={{ width: "13%" }}>Pembahasan</td><td style={{ width: 16 }} className="c">:</td><td>Persetujuan Kepala Bidang &amp; Kepala SKPD, pemeriksaan PRA-RKA oleh BAPPERIDA dan BPKAD</td></tr>
             <tr><td>Tanggal</td><td className="c">:</td><td>{disetujui && c.tanggalSetuju ? tanggal(c.tanggalSetuju) : ""}</td></tr>
             <tr><td>Catatan</td><td className="c">:</td><td /></tr>
             {(c.catatanPersetujuan.length ? c.catatanPersetujuan : ["", ""]).map((t, i) => (
@@ -187,10 +187,10 @@ export default async function CetakPraRka({ params }: PageProps<"/cetak/pra-rka/
                 <td className="c">{i + 1}</td>
                 <td>{p.ttd?.nama ?? ""}</td>
                 <td>{p.ttd?.nip ?? ""}</td>
-                <td>{p.ttd?.jabatan ? `${p.ttd.jabatan} (${p.tahap})` : p.tahap}</td>
+                <td>{p.ttd?.jabatan ? `${p.ttd.jabatan} (${p.label})` : p.label}</td>
                 <td className="c" style={{ height: 40, padding: 1 }}>
                   {/* eslint-disable-next-line @next/next/no-img-element -- gambar privat lewat API ber-otorisasi */}
-                  {p.ttd && <img src={imgTtd(p.ttd.id)} alt={`Tanda tangan ${p.tahap}`} style={{ maxHeight: 38, margin: "0 auto" }} />}
+                  {p.ttd && <img src={imgTtd(p.ttd.id)} alt={`Tanda tangan ${p.label}`} style={{ maxHeight: 38, margin: "0 auto" }} />}
                 </td>
               </tr>
             ))}

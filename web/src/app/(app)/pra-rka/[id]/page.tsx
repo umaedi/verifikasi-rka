@@ -24,8 +24,7 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
   const data = await muatPraRka(id);
   if (!data || !bisaLihat(user, data.ref)) notFound();
   const ref = data.ref;
-  const [pegawai, catatan, riwayat] = await Promise.all([
-    prisma.pegawai.findMany({ where: { skpdId: data.skpd.id }, orderBy: { golongan: "desc" }, select: { nip: true, namaLengkap: true, jabatan: true } }),
+  const [catatan, riwayat] = await Promise.all([
     prisma.praRkaCatatan.findMany({ where: { praRkaId: id, versi: data.versi }, orderBy: { createdAt: "asc" } }),
     prisma.praRkaRiwayat.findMany({ where: { praRkaId: id }, orderBy: { createdAt: "desc" }, include: {
       actor: { select: { nama: true, role: true } },
@@ -62,8 +61,7 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
         data={data}
         bisaEdit={bisaEdit(user, ref)}
         bisaPeriksa={periksa}
-        tahap={TAHAP[data.status]?.nama ?? null}
-        pegawai={pegawai}
+        tahap={TAHAP[data.status]?.label ?? null}
         catatan={catatan.map((c) => ({ id: c.id, target: c.target, isi: c.isi, tahap: c.tahap, versi: c.versi }))}
         penandaPemeriksa={periksa ? await identitasPemeriksa(prisma, user) : null}
         pagu={await infoPagu({ id: data.id, tahun: data.tahun, skpdId: data.skpd.id, bidangId: data.ref.bidangId })}

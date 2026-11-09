@@ -10,8 +10,9 @@ akun lokal (NIP + kata sandi) yang dikelola admin; SSO SIAPTUBA
 
 - Sprint 0 selesai: master data (status `provisional`, menunggu validasi BPKAD).
 - Fase A selesai: aplikasi web + worker (unggah → verifikasi → review → ekspor Excel).
-- PRA-RKA P0–P2 & P4 selesai: susun → pra-cek → ajukan (tanda tangan Kepala SKPD) → BAPPERIDA → BPKAD
-  (tanda tangan pemeriksa) → cetak bergaya SIPD → input SIPD → pencocokan cetakan SIPD; notifikasi lewat SIAPTUBA.
+- PRA-RKA P0–P2 & P4 selesai: pagu SKPD (BAPPERIDA) dibagi per bidang → operator bidang susun → pra-cek → ajukan →
+  Kepala Bidang → Kepala SKPD → BAPPERIDA → BPKAD (tanda tangan di setiap persetujuan) → cetak bergaya SIPD → input SIPD
+  → pencocokan cetakan SIPD; akun lokal NIP + kata sandi; notifikasi lewat SIAPTUBA.
 - Fase B (AI agent pendamping verifikasi) belum dimulai.
 
 ## Arsitektur
