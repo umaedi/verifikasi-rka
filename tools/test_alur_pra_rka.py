@@ -24,6 +24,10 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
+import shutil
+import subprocess
+import tempfile
 import struct
 import zlib
 
@@ -67,7 +71,8 @@ def cek(nama, kondisi, detail=""):
 class Sesi:
     def __init__(self, base, role, skpd=None):
         self.base = base
-        self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(http.cookiejar.CookieJar()))
+        self.jar = http.cookiejar.CookieJar()
+        self.op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(self.jar))
         form = urllib.parse.urlencode({"role": role, "skpdId": skpd or SKPD_KOMINFO}).encode()
         self.op.open(urllib.request.Request(f"{base}/auth/dev", data=form))
 
@@ -75,6 +80,21 @@ class Sesi:
         req = urllib.request.Request(f"{self.base}{path}", method=metode,
                                      data=None if body is None else json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
+        try:
+            with self.op.open(req) as r:
+                return r.status, json.loads(r.read() or b"{}")
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read() or b"{}")
+
+    def cookie(self):
+        return next(c.value for c in self.jar if c.name == "vrka_session")
+
+    def unggah(self, path, nama, isi):
+        batas = "----vrka" + uuid.uuid4().hex
+        body = (f"--{batas}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{nama}\"\r\n"
+                "Content-Type: application/pdf\r\n\r\n").encode() + isi + f"\r\n--{batas}--\r\n".encode()
+        req = urllib.request.Request(f"{self.base}{path}", data=body, method="POST",
+                                     headers={"Content-Type": f"multipart/form-data; boundary={batas}"})
         try:
             with self.op.open(req) as r:
                 return r.status, json.loads(r.read() or b"{}")
@@ -161,6 +181,8 @@ def main():
     cek("tanda tangan bukan PNG ditolak (422)", st == 422)
     st, d = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan", "tandaTangan": TTD})
     cek("ajukan -> BAPPERIDA", st == 200 and d["status"] == "DIAJUKAN_BAPPERIDA", d)
+    st, _ = op.unggah(f"/api/pra-rka/{pid}/pencocokan", "sipd.pdf", b"%PDF-1.4\n%%EOF\n")
+    cek("unggah cetakan SIPD sebelum disetujui BPKAD ditolak (409)", st == 409)
     st, _ = bpk.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "setujui", "tandaTangan": TTD})
     cek("BPKAD belum berwenang di tahap BAPPERIDA (403)", st == 403)
     st, _ = bap.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "kembalikan"})
@@ -232,6 +254,42 @@ def main():
                 break
             time.sleep(0.5)
         cek("worker mengirim outbox ke SIAPTUBA (HMAC) -> TERKIRIM", st_n == "TERKIRIM" and hasil.get("dibuat") == 1, (st_n, hasil))
+    # ---- pencocokan cetakan SIPD
+    def tunggu_cocok(pc_id):
+        for _ in range(60):
+            _, d = op.api("GET", f"/api/pra-rka/{pid}/pencocokan")
+            x = next(p for p in d["data"] if p["id"] == pc_id)
+            if x["status"] not in ("ANTRE", "PROSES"):
+                return x
+            time.sleep(0.5)
+        return x
+    st, _ = op2.unggah(f"/api/pra-rka/{pid}/pencocokan", "sipd.pdf", b"%PDF-1.4\n%%EOF\n")
+    cek("unggah SIPD oleh SKPD lain: 404", st == 404)
+    st, _ = op.unggah(f"/api/pra-rka/{pid}/pencocokan", "bukan.pdf", b"bukan pdf")
+    cek("unggah bukan PDF ditolak (422)", st == 422)
+    st, d = op.unggah(f"/api/pra-rka/{pid}/pencocokan", "kosong.pdf", b"%PDF-1.4\n%%EOF\n")
+    x = tunggu_cocok(d.get("id")) if st == 201 else {}
+    cek("PDF yang bukan cetakan RKA -> GAGAL dengan pesan", x.get("status") == "GAGAL" and x.get("galat"), x)
+    chrome = os.environ.get("CHROME_BIN") or ("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+                                              if sys.platform == "darwin" else shutil.which("google-chrome"))
+    if chrome and os.path.exists(chrome) and shutil.which("node"):
+        with tempfile.TemporaryDirectory() as tmp:
+            pdf = os.path.join(tmp, "cetak.pdf")
+            subprocess.run(["node", os.path.join(os.path.dirname(__file__), "cetak_pdf.mjs"),
+                            f"{base}/cetak/pra-rka/{pid}", op.cookie(), pdf], check=True, timeout=90)
+            with open(pdf, "rb") as f:
+                st, d = op.unggah(f"/api/pra-rka/{pid}/pencocokan", "cetak-rka.pdf", f.read())
+        x = tunggu_cocok(d.get("id")) if st == 201 else {}
+        h = (x.get("hasil") or {}).get("ringkasan", {})
+        cek("cetakan berformat SIPD (RKA murni) -> SESUAI, semua item cocok",
+            x.get("status") == "SESUAI" and h.get("E") == 0 and h.get("item_cocok") == h.get("item_pra") == 3, x)
+        ev = db.execute("SELECT count(*) FROM notifikasi_outbox WHERE pra_rka_id=%s AND event='pra_rka.pencocokan'",
+                        (pid,)).fetchone()[0]
+        cek("notifikasi hasil pencocokan tercatat di outbox", ev >= 1, ev)
+    else:
+        print("LEWAT pencocokan SESUAI: Chrome/node tidak tersedia (CHROME_BIN)")
+    cek("halaman detail dengan kartu pencocokan terbuka", op.halaman(f"/pra-rka/{pid}")[0] == 200)
+
     print(f"\n{'SEMUA LULUS' if not gagal else f'{gagal} GAGAL'}  (PRA-RKA uji: {pid})")
     sys.exit(1 if gagal else 0)
 

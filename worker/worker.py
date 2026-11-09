@@ -30,6 +30,7 @@ from psycopg.types.json import Jsonb
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 import verify_dppa as v  # noqa: E402
 from pra_rka_doc import bentuk_doc  # noqa: E402
+import cocok_sipd  # noqa: E402
 from envfile import load_env, require  # noqa: E402
 import notifikasi  # noqa: E402
 
@@ -133,6 +134,51 @@ def pracek_pra_rka(conn, mst, kamus):
     return True
 
 
+def cocokkan_sipd(conn, upload_dir):
+    """Cocokkan satu cetakan SIPD yang antre dengan PRA-RKA disetujui; False bila kosong."""
+    with conn.transaction():
+        row = conn.execute(
+            "UPDATE pencocokan_sipd SET status='PROSES' WHERE id = (SELECT id FROM pencocokan_sipd WHERE status='ANTRE' "
+            "ORDER BY created_at FOR UPDATE SKIP LOCKED LIMIT 1) RETURNING *").fetchone()
+    if row is None:
+        return False
+    t0 = time.time()
+    pra = conn.execute("SELECT p.id, p.tahun, p.skpd_id, p.sub_kegiatan_kode, s.kode_dummy FROM pra_rka p "
+                       "JOIN skpd s ON s.id=p.skpd_id WHERE p.id=%s", (row["pra_rka_id"],)).fetchone()
+    hasil, galat = None, None
+    try:
+        sipd = v.extract(os.path.join(upload_dir, row["file_path"]), "RKA", pra["tahun"])
+        if not sipd["text_layer"]:
+            raise v.EkstraksiError("Berkas tidak memiliki lapisan teks (hasil pindai). Unggah PDF hasil cetak langsung dari SIPD.")
+        if sipd["masalah"]:
+            raise v.EkstraksiError("Cetakan SIPD tidak terbaca utuh: " + "; ".join(sipd["masalah"]))
+        doc, _ = bentuk_doc(conn, pra["id"])
+        hasil = cocok_sipd.bandingkan(doc, sipd, skpd_kode_dummy=pra["kode_dummy"])
+        hasil["ekstraksi"] = {"halaman": sipd["halaman"], "murni": bool(sipd.get("murni")),
+                              "rekening": len(sipd["rekening"]), "item": len(sipd["item"])}
+        status = "SESUAI" if hasil["ringkasan"]["E"] == 0 else "TIDAK_SESUAI"
+    except psycopg.OperationalError:
+        raise
+    except Exception as e:  # dicatat ke baris pencocokan; worker lanjut
+        if not isinstance(e, v.EkstraksiError):
+            traceback.print_exc()
+        status, galat = "GAGAL", str(e) if isinstance(e, v.EkstraksiError) else f"{type(e).__name__}: {e}"
+    with conn.transaction():
+        conn.execute("UPDATE pencocokan_sipd SET status=%s, hasil=%s, galat=%s, selesai_at=now() WHERE id=%s",
+                     (status, Jsonb(hasil) if hasil else None, galat, row["id"]))
+        if status in ("SESUAI", "TIDAK_SESUAI"):
+            e_ = hasil["ringkasan"]["E"]
+            judul = "Input SIPD sesuai PRA-RKA" if status == "SESUAI" else "Input SIPD berbeda dengan PRA-RKA"
+            isi = (f"Cetakan SIPD {pra['sub_kegiatan_kode']} sesuai dengan PRA-RKA yang disetujui." if status == "SESUAI"
+                   else f"Cetakan SIPD {pra['sub_kegiatan_kode']} memiliki {e_} selisih dengan PRA-RKA yang disetujui.")
+            data = {"pra_rka_id": str(pra["id"]), "pencocokan_id": str(row["id"]), "status": status}
+            notifikasi.antrekan(conn, "pra_rka.pencocokan", pra["id"], judul, isi, "operator_skpd", pra["skpd_id"], data)
+            if status == "TIDAK_SESUAI":
+                notifikasi.antrekan(conn, "pra_rka.pencocokan", pra["id"], judul, isi, "verifikator_bpkad", None, data)
+    print(f"[worker] pencocokan SIPD {row['id']}: {status} dalam {time.time() - t0:.1f} dtk", flush=True)
+    return True
+
+
 def process(conn, doc, upload_dir, mst, kamus):
     job = Job(conn, doc)
     path = os.path.join(upload_dir, doc["file_path"])
@@ -233,6 +279,7 @@ def run(once):
         jeda = JEDA_AWAL
         # pra-cek yang terhenti saat worker sebelumnya mati: masukkan lagi ke antrean (idempoten)
         conn.execute("UPDATE pra_rka SET pracek_status='ANTRE' WHERE pracek_status='PROSES'")
+        conn.execute("UPDATE pencocokan_sipd SET status='ANTRE' WHERE status='PROSES'")
         try:
             if loop(conn, mst, upload_dir, kamus, once, notif):
                 return
@@ -254,6 +301,8 @@ def loop(conn, mst, upload_dir, kamus, once, notif=None):
     while True:
         recover_stale(conn)
         if pracek_pra_rka(conn, mst, kamus):
+            continue
+        if cocokkan_sipd(conn, upload_dir):
             continue
         if notif and notifikasi.kirim_satu(conn, *notif):
             continue

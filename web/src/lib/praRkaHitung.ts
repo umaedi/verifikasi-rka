@@ -11,7 +11,8 @@ export function volumeDari(koefisien: Faktor[]) {
 }
 
 export function satuanDari(koefisien: Faktor[]) {
-  return koefisien.map((f) => f.satuan.trim()).join(" x ");
+  // konvensi cetakan SIPD: "Orang / Kali"
+  return koefisien.map((f) => f.satuan.trim()).join(" / ");
 }
 
 /** jumlah = volume × harga × (1 + PPN), dibulatkan ke rupiah (sama dengan rule VR-11). */

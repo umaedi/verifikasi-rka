@@ -9,6 +9,7 @@ SIAPTUBA idempoten per (event_id, user_id), sehingga pengiriman ulang aman.
 import hashlib
 import hmac
 import json
+import os
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -78,3 +79,21 @@ def kirim_satu(conn, url, secret):
                      "WHERE id=%s", (n, galat, jeda, row["id"]))
         print(f"[worker] notifikasi {row['id']} gagal ({galat}); dicoba lagi dalam {jeda} dtk", flush=True)
     return True
+
+
+def antrekan(conn, event, pra_id, judul, isi, role, skpd_id=None, data=None):
+    """Catat notifikasi ke outbox (padanan lib/notifikasi.ts untuk peristiwa dari worker)."""
+    q = "SELECT siaptuba_id FROM users WHERE role=%s"
+    arg = [role]
+    if skpd_id is not None:
+        q += " AND skpd_id=%s"
+        arg.append(skpd_id)
+    akun = [r["siaptuba_id"] for r in conn.execute(q, arg).fetchall()]
+    penerima = [a for a in akun if a and not a.startswith("dev-")]
+    base = os.environ.get("APP_URL", "").rstrip("/")
+    conn.execute(
+        "INSERT INTO notifikasi_outbox (event, pra_rka_id, judul, isi, url, penerima, data, status, galat) "
+        "VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)",
+        (event, pra_id, judul, isi, f"{base}/pra-rka/{pra_id}" if base else None, Jsonb(penerima), Jsonb(data or {}),
+         "ANTRE" if penerima else "DILEWATI",
+         None if penerima else f"Tidak ada akun {role} bertaut SIAPTUBA ({len(akun)} akun lokal/dev)."))

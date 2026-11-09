@@ -2,6 +2,7 @@ import { Printer } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlurPersetujuan } from "@/components/pra-rka/AlurPersetujuan";
+import { PencocokanSipd, type Pencocokan } from "@/components/pra-rka/PencocokanSipd";
 import { PraRkaHalaman } from "@/components/pra-rka/PraRkaHalaman";
 import { Badge, Card, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
@@ -31,6 +32,12 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
     } }),
   ]);
   const periksa = bisaPeriksa(user, ref);
+  const pencocokan = data.status === "DISETUJUI"
+    ? await prisma.pencocokanSipd.findMany({
+      where: { praRkaId: id }, orderBy: { createdAt: "desc" }, take: 10,
+      select: { id: true, versi: true, fileName: true, status: true, hasil: true, galat: true, createdAt: true, uploadedBy: { select: { nama: true } } },
+    })
+    : [];
   const st = STATUS_PRA_RKA[data.status];
   const revisiDari = riwayat.find((r) => r.aksi === "kembalikan")?.dari ?? null;
   const sk = data.hierarki.find((h) => h.label === "Sub Kegiatan");
@@ -57,6 +64,14 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
         catatan={catatan.map((c) => ({ id: c.id, target: c.target, isi: c.isi, tahap: c.tahap, versi: c.versi }))}
         penandaPemeriksa={periksa ? await identitasPemeriksa(prisma, user) : null}
       />
+
+      {data.status === "DISETUJUI" && (
+        <PencocokanSipd
+          praId={id}
+          bisaUnggah={user.role === "operator_skpd" && user.skpdId === data.skpd.id}
+          awal={pencocokan.map((p) => ({ ...p, createdAt: p.createdAt.toISOString(), hasil: p.hasil as Pencocokan["hasil"] }))}
+        />
+      )}
 
       <Card title="Riwayat" className="mt-6">
         <ol className="space-y-3">

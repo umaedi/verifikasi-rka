@@ -10,7 +10,7 @@ import type { PraRkaView, RincianView } from "./praRkaData";
  */
 export type BarisBelanja =
   | { tipe: "rekening"; kode: string; uraian: string; jumlah: number; level: number }
-  | { tipe: "kelompok"; teks: string; jumlah: number }
+  | { tipe: "kelompok"; teks: string; sumberDana: string | null; jumlah: number }
   | { tipe: "sub"; teks: string; jumlah: number }
   | { tipe: "item"; uraian: string; spesifikasi: string | null; koefisien: string; volume: number; satuan: string; harga: number; ppn: number; jumlah: number };
 
@@ -19,7 +19,7 @@ function awalan(kode: string) {
   return s.map((_, i) => s.slice(0, i + 1).join("."));
 }
 
-export async function barisBelanja(rincian: RincianView[]): Promise<BarisBelanja[]> {
+export async function barisBelanja(rincian: RincianView[], sumberDana: string | null = null): Promise<BarisBelanja[]> {
   const semua = [...new Set(rincian.flatMap((r) => awalan(r.rekeningKode)))];
   const nama = Object.fromEntries(
     (await prisma.masterRekening.findMany({ where: { kode: { in: semua } }, select: { kode: true, uraian: true } }))
@@ -51,14 +51,15 @@ export async function barisBelanja(rincian: RincianView[]): Promise<BarisBelanja
     }
     for (const [kel, subs] of grup) {
       const jk = [...subs.values()].flat().reduce((s, r) => s + r.jumlah, 0);
-      if (kel) out.push({ tipe: "kelompok", teks: `[ # ] ${kel}`, jumlah: jk });
+      if (kel) out.push({ tipe: "kelompok", teks: `[ # ] ${kel}`, sumberDana, jumlah: jk });
       for (const [sub, rs] of subs) {
         if (sub) out.push({ tipe: "sub", teks: `[ - ] ${sub}`, jumlah: rs.reduce((s, r) => s + r.jumlah, 0) });
         for (const r of rs) {
           out.push({
             tipe: "item", uraian: r.uraian, spesifikasi: r.spesifikasi,
-            koefisien: r.koefisien.map((f) => `${angka(f.volume, 0)} ${f.satuan}`.trim()).join(" x "),
-            volume: r.volume, satuan: r.satuan, harga: r.harga, ppn: r.ppnPersen, jumlah: r.jumlah,
+            // gaya SIPD: volume total + satuan gabungan, mis. "12 Orang / Kali"
+            koefisien: `${angka(r.volume, 0)} ${r.satuan.replace(/ x /g, " / ")}`.trim(),
+            volume: r.volume, satuan: r.satuan.replace(/ x /g, " / "), harga: r.harga, ppn: r.ppnPersen, jumlah: r.jumlah,
           });
         }
       }
@@ -90,7 +91,7 @@ export function hierarkiDari(d: PraRkaView, label: string) {
 /** Data cetak lengkap: isian, baris belanja, tanda tangan versi berjalan, catatan persetujuan. */
 export async function dataCetak(d: PraRkaView) {
   const [baris, ttd, riwayat] = await Promise.all([
-    barisBelanja(d.rincian),
+    barisBelanja(d.rincian, d.sumberDanaUraian),
     prisma.praRkaTandaTangan.findMany({
       where: { praRkaId: d.id, versi: d.versi }, orderBy: { createdAt: "asc" },
       select: { id: true, tahap: true, nama: true, nip: true, jabatan: true, snapshotSha256: true, createdAt: true },

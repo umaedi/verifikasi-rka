@@ -308,6 +308,7 @@ model User {
   praRka        PraRka[]
   praRkaRiwayat PraRkaRiwayat[]
   tandaTangan   PraRkaTandaTangan[]
+  pencocokan    PencocokanSipd[]
   praRkaCatatan PraRkaCatatan[]
 
   @@map("users")
@@ -498,6 +499,7 @@ model PraRka {
   riwayat     PraRkaRiwayat[]
   tandaTangan PraRkaTandaTangan[]
   notifikasi  NotifikasiOutbox[]
+  pencocokan  PencocokanSipd[]
   versiList   PraRkaVersi[]
   catatan     PraRkaCatatan[]
 
@@ -640,4 +642,39 @@ model NotifikasiOutbox {
 
   @@index([status, berikutnyaAt])
   @@map("notifikasi_outbox")
+}
+
+enum PencocokanStatus {
+  ANTRE
+  PROSES
+  SESUAI
+  TIDAK_SESUAI
+  GAGAL
+
+  @@map("pencocokan_status")
+}
+
+// Pencocokan cetakan RKA SIPD (diunggah operator SKPD) dengan PRA-RKA yang
+// sudah disetujui BPKAD. Diproses worker: ekstraksi profil RKA lalu bandingkan.
+model PencocokanSipd {
+  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  praRkaId     String           @map("pra_rka_id") @db.Uuid
+  versi        Int // versi PRA-RKA yang disetujui saat diunggah
+  fileName     String           @map("file_name")
+  filePath     String           @map("file_path")
+  sha256       String
+  fileSize     Int              @map("file_size")
+  status       PencocokanStatus @default(ANTRE)
+  hasil        Json? // {selisih: [...], ringkasan: {...}, ekstraksi: {...}}
+  galat        String?
+  uploadedById String           @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  selesaiAt    DateTime?        @map("selesai_at") @db.Timestamptz
+
+  praRka     PraRka @relation(fields: [praRkaId], references: [id], onDelete: Cascade)
+  uploadedBy User   @relation(fields: [uploadedById], references: [id])
+
+  @@index([praRkaId, createdAt])
+  @@index([status, createdAt])
+  @@map("pencocokan_sipd")
 }
