@@ -7,6 +7,30 @@ import re
 from decimal import Decimal
 
 ANGKA_RE = re.compile(r"^[\d.,\s]+$")  # satuan yang isinya hanya angka (harga terketik di kolom satuan)
+KODE_RE = re.compile(r"^\d+(\.\d+)+$")
+
+# kolom form PRA-RKA (web/src/components/pra-rka/PraRkaForm.tsx, atribut data-kolom) untuk tiap isian
+KOLOM = {"kelompok_sasaran": "kelompokSasaran", "lokasi": "lokasi", "keterangan": "keterangan",
+         "capaian_tolok_ukur": "capaianTolokUkur", "capaian_target": "capaianTarget",
+         "hasil_tolok_ukur": "hasilTolokUkur", "hasil_target": "hasilTarget"}
+# label lokasi temuan rule VR (verify_dppa) -> kolom form
+KOLOM_LABEL = {"sumber pendanaan": "sumberDana", "lokasi": "lokasi", "penandatangan": "penandatangan",
+               "keluaran": "keluaranTarget", "keluaran sub kegiatan": "keluaranTarget",
+               "capaian": "capaianTarget", "capaian program": "capaianTarget",
+               "hasil": "hasilTarget", "masukan": "rincian", "alokasi tahun": "rincian",
+               "jumlah anggaran sub kegiatan": "rincian", "waktu pelaksanaan": "waktu",
+               "kelompok sasaran": "kelompokSasaran"}
+
+
+def kolom_temuan(t):
+    """Kolom form yang dituju satu temuan pra-cek ("" bila tidak dapat dipetakan): ref dari rule
+    item/KLP, kode rekening, label isian, selain itu bagian identitas sub kegiatan."""
+    if t.get("ref"):
+        return t["ref"]
+    baris = str(t.get("baris") or "").strip()
+    if KODE_RE.match(baris) and baris.startswith("5"):
+        return f"rekening:{baris}"
+    return KOLOM_LABEL.get(baris.lower(), "header" if baris else "")
 
 
 def _rp(v):
@@ -66,6 +90,7 @@ def bentuk_doc(conn, pra_id, kamus=None):
     for r in rinci:
         koef = " x ".join(f"{_angka(f['volume'])} {f['satuan']}" for f in r["koefisien"])
         item.append({"uraian": r["uraian"], "halaman": None, "baris": r["urutan"], "rekening": r["rekening_kode"],
+                     "ref": f"rincian:{r['id']}",
                      "spesifikasi": r["spesifikasi"], "sebelum": None, "selisih": None,
                      "setelah": {"koefisien": koef, "volume": float(r["volume"]), "satuan": r["satuan"],
                                  "harga": int(r["harga"]), "ppn_persen": float(r["ppn_persen"]), "jumlah": int(r["jumlah"])}})
@@ -76,36 +101,38 @@ def bentuk_doc(conn, pra_id, kamus=None):
            "text_layer": True}
 
     klp = []
-    def tambah(sev, pesan, baris):
-        klp.append({"rule_id": "KLP", "severity": sev, "pesan": pesan, "halaman": "", "baris": baris, "kode": "",
+    def tambah(sev, pesan, baris, ref):
+        klp.append({"rule_id": "KLP", "severity": sev, "pesan": pesan, "halaman": "", "baris": baris, "ref": ref, "kode": "",
                     "diharapkan": "", "aktual": "", "rujukan": "Kelengkapan isian PRA-RKA", "master_provisional": False,
                     "status": "OPEN"})
     if not rinci:
-        tambah("E", "Rincian belanja masih kosong.", "Rincian anggaran belanja")
+        tambah("E", "Rincian belanja masih kosong.", "Rincian anggaran belanja", "tambahRekening")
     if not p["sumber_dana_kode"]:
-        tambah("E", "Sumber pendanaan belum dipilih.", "Sumber Pendanaan")
+        tambah("E", "Sumber pendanaan belum dipilih.", "Sumber Pendanaan", "sumberDana")
     if p["keluaran_target"] is None or p["keluaran_target"] <= 0:
-        tambah("E", "Target indikator keluaran belum diisi.", "Keluaran")
-    if any(int(r["harga"]) <= 0 for r in rinci):
-        tambah("E", "Ada item dengan harga Rp0.", "Rincian anggaran belanja")
+        tambah("E", "Target indikator keluaran belum diisi.", "Keluaran", "keluaranTarget")
+    for r in rinci:
+        if int(r["harga"]) <= 0:
+            tambah("E", "Harga item Rp0.", r["uraian"], f"rincian:{r['id']}:harga")
     if not p["penandatangan_nip"]:
-        tambah("W", "Penandatangan belum dipilih.", "Penandatangan")
+        tambah("W", "Penandatangan belum dipilih.", "Penandatangan", "penandatangan")
     if not (p["lokasi"] or "").strip():
-        tambah("W", "Lokasi belum diisi.", "Lokasi")
+        tambah("W", "Lokasi belum diisi.", "Lokasi", "lokasi")
 
     # satuan berisi angka: biasanya harga terketik di kolom satuan
     for r in rinci:
         for f in r["koefisien"]:
             if ANGKA_RE.match(str(f.get("satuan") or "")):
                 tambah("E", f"Satuan koefisien \"{f['satuan']}\" berupa angka; isi dengan satuan seperti Unit, "
-                            "Orang, Bulan, atau Paket (kemungkinan harga terketik di kolom satuan).", r["uraian"])
+                            "Orang, Bulan, atau Paket (kemungkinan harga terketik di kolom satuan).", r["uraian"],
+                       f"rincian:{r['id']}:satuan")
                 break
 
     # target capaian/hasil tanpa satuan, mis. "90" -> "90 Persen"
     for kol, label in (("capaian_target", "Capaian Program"), ("hasil_target", "Hasil")):
         t = (p[kol] or "").strip()
         if t and re.fullmatch(r"[\d.,]+", t):
-            tambah("W", f"Target {label} \"{t}\" tanpa satuan (mis. \"{t} Persen\").", label)
+            tambah("W", f"Target {label} \"{t}\" tanpa satuan (mis. \"{t} Persen\").", label, KOLOM[kol])
 
     if kamus:
         # salah ketik pada isian teks yang diketik SKPD (indikator keluaran dari master tidak diperiksa)
@@ -116,7 +143,7 @@ def bentuk_doc(conn, pra_id, kamus=None):
             teks = (p[kol] or "").lower()
             for salah, benar in kamus.get("salah_ketik", {}).items():
                 if re.search(r"\b%s\b" % re.escape(salah), teks):
-                    tambah("W", f"Kemungkinan salah ketik pada {label}: \"{salah}\" → \"{benar}\".", label)
+                    tambah("W", f"Kemungkinan salah ketik pada {label}: \"{salah}\" → \"{benar}\".", label, KOLOM[kol])
 
         # aset di rekening "tidak memenuhi kriteria kapitalisasi" dengan harga satuan di atas batas
         bk = kamus.get("batas_kapitalisasi") or {}
@@ -124,5 +151,6 @@ def bentuk_doc(conn, pra_id, kamus=None):
             if bk and any(r["rekening_kode"].startswith(k + ".") for k in bk.get("rekening", [])) \
                     and int(r["harga"]) >= bk["nilai"]:
                 tambah("W", f"Harga satuan {_rp(r['harga'])} di rekening aset yang tidak memenuhi kriteria kapitalisasi "
-                            f"(batas {_rp(bk['nilai'])}); pertimbangkan Belanja Modal (5.2).", r["uraian"])
+                            f"(batas {_rp(bk['nilai'])}); pertimbangkan Belanja Modal (5.2).", r["uraian"],
+                       f"rincian:{r['id']}:uraian")
     return doc, klp

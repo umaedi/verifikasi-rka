@@ -70,7 +70,8 @@ export type PracekView = {
   skor: number;
   jumlah: { E: number; W: number; I: number };
   cakupan: Record<string, string>;
-  temuan: { rule_id: string; severity: "E" | "W" | "I"; pesan: string; baris: string; kode: string; diharapkan: string; aktual: string; rujukan: string }[];
+  // kolom: tujuan di form (src/lib/sorotKolom.ts); kosong pada hasil pra-cek lama
+  temuan: { rule_id: string; severity: "E" | "W" | "I"; pesan: string; baris: string; kolom?: string; kode: string; diharapkan: string; aktual: string; rujukan: string }[];
 };
 
 /** Snapshot isian saat diajukan (tanpa status pra-cek) untuk riwayat versi. */

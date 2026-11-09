@@ -1,12 +1,13 @@
 "use client";
 
-import { CheckCircle2, CircleAlert, Loader2, Play, Save, Send, Undo2 } from "lucide-react";
+import { CheckCircle2, CircleAlert, Loader2, LocateFixed, Play, Save, Send, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SignaturePad, type TandaTangan } from "@/components/SignaturePad";
 import { Badge, Card, SeverityBadge } from "@/components/ui";
 import { rupiah } from "@/lib/format";
 import type { PracekView, PraRkaView } from "@/lib/praRkaData";
+import { kolomTemuan, sorotKolom } from "@/lib/sorotKolom";
 import { type Catatan, isianAwal, type Isian, PraRkaForm, totalIsian } from "./PraRkaForm";
 
 function payload(i: Isian) {
@@ -159,14 +160,33 @@ export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, pegawai, cat
                 {e ? <CircleAlert size={17} /> : <CheckCircle2 size={17} />}
                 {e ? `${e} Error harus diperbaiki` : "Tidak ada Error"} · {pracek.jumlah.W} Warning · {pracek.jumlah.I} Info
               </p>
+              {pracek.temuan.length > 0 && <p className="-mt-2 mb-3 text-xs text-muted">Klik temuan untuk menuju kolom yang dimaksud.</p>}
               <ul className="max-h-96 space-y-2 overflow-y-auto">
-                {pracek.temuan.map((t, i) => (
-                  <li key={i} className="rounded-md border border-line px-3 py-2 text-xs">
-                    <div className="mb-0.5 flex items-center gap-2"><SeverityBadge s={t.severity} /><b className="text-heading">{t.rule_id}</b></div>
-                    <p className="text-heading">{t.pesan}</p>
-                    {t.baris && <p className="text-muted">{t.baris}</p>}
-                  </li>
-                ))}
+                {pracek.temuan.map((t, i) => {
+                  const kolom = kolomTemuan(t, data.rincian);
+                  const isi = (
+                    <>
+                      <div className="mb-0.5 flex items-center gap-2">
+                        <SeverityBadge s={t.severity} /><b className="text-heading">{t.rule_id}</b>
+                        {kolom && <LocateFixed size={13} className="ml-auto text-muted group-hover:text-primary" aria-hidden />}
+                      </div>
+                      <p className="text-heading">{t.pesan}</p>
+                      {t.baris && <p className="text-muted">{t.baris}</p>}
+                    </>
+                  );
+                  return (
+                    <li key={i}>
+                      {kolom ? (
+                        <button type="button" onClick={() => sorotKolom(kolom)} title="Tampilkan kolom yang dimaksud"
+                          className="group w-full rounded-md border border-line px-3 py-2 text-left text-xs transition hover:border-primary hover:bg-primary-soft/40 focus-visible:outline-2 focus-visible:outline-primary">
+                          {isi}
+                        </button>
+                      ) : (
+                        <div className="rounded-md border border-line px-3 py-2 text-xs">{isi}</div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             </>
           )}

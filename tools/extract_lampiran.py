@@ -12,6 +12,7 @@ lanjutan/penjelasan dari baris kode terakhir.
 Pemakaian:
     python3 tools/extract_lampiran.py probe --doc 2021 --section H --pages 643
     python3 tools/extract_lampiran.py extract --doc 2026 --section J --out data/raw/2026-J.csv
+    python3 tools/extract_lampiran.py sambung --doc 2021 --section J --csv data/raw/2021-J.csv
 """
 import argparse
 import csv
@@ -192,14 +193,44 @@ def header_bottom(page, bounds):
 
 
 # ------------------------------------------------------------------ extraction
-def extract_hj(page, section, page_no, bounds, gap_tol, uraian_idx=None):
-    """H/J: 6 kolom kode + kolom uraian (+ kolom tahun pada penonaktifan H 2025)."""
+def sambung_lanjutan(row, lead):
+    """Teks di awal halaman sebelum kode pertama = lanjutan baris kode terakhir halaman sebelumnya.
+    Keterangan yang sudah ada diteruskan; bila belum ada, keterangan dimulai dari "Digunakan ..."
+    (teks sebelumnya adalah sisa uraian, yang tidak diubah). True bila keterangan bertambah."""
+    lead = re.sub(r"\s+", " ", lead or "").strip()
+    if not lead or row is None or lead in (row.get("keterangan") or ""):
+        return False  # juga mencegah tambalan ganda bila sambung dijalankan ulang
+    if row.get("keterangan"):
+        row["keterangan"] = (row["keterangan"] + " " + lead).strip()
+        return True
+    m = re.search(r"\b[Dd]igu(?:n)?akan\b", lead)
+    if not m:
+        return False
+    row["keterangan"] = lead[m.start():]
+    return True
+
+
+def extract_hj(page, section, page_no, bounds, gap_tol, uraian_idx=None, lead=None):
+    """H/J: 6 kolom kode + kolom uraian (+ kolom tahun pada penonaktifan H 2025).
+    lead (list): bila diberikan, diisi teks sebelum kode pertama halaman (lanjutan halaman sebelumnya)."""
     top = header_bottom(page, bounds)
     if uraian_idx is None:
         uraian_idx = len(bounds) - 2
     has_tahun = uraian_idx < len(bounds) - 2
     rows = []
-    for r in bands(page, gap_tol):
+    semua = bands(page, gap_tol)
+    if lead is not None:
+        # header_bottom = garis sebelum kode pertama, sehingga lanjutan halaman sebelumnya ikut
+        # terlewati; ambil teks kolom uraian di antara pita header ("Uraian Akun") dan garis itu
+        teks = lambda r: "".join(c["text"] for l in r["lines"] for c in l["chars"])  # noqa: E731
+        kepala = next((r for r in semua if "UraianAkun" in teks(r).replace(" ", "")), None)
+        if kepala is not None:
+            for r in semua:
+                if r["top"] > kepala["bottom"] and r["bottom"] <= top:
+                    t = re.sub(r"\s+", " ", cell_text(r, bounds[uraian_idx], bounds[uraian_idx + 1], gap_tol)).strip()
+                    if t:
+                        lead.append(t)
+    for r in semua:
         if r["bottom"] <= top:
             continue
         if r["top"] < top:
@@ -251,6 +282,8 @@ def extract_hj(page, section, page_no, bounds, gap_tol, uraian_idx=None):
                 out.append(cur)
             elif uraian and cur is not None:
                 cur["keterangan"] = (cur["keterangan"] + " " + uraian).strip()
+            elif uraian and lead is not None:
+                lead.append(uraian)
     return out
 
 
@@ -304,7 +337,7 @@ def extract_g(page, section, page_no, bounds, gap_tol):
     return out
 
 
-def extract_page(page, section, page_no, gap_tol):
+def extract_page(page, section, page_no, gap_tol, lead=None):
     bounds = em.v_strokes(page)
     if section == "G":
         if len(bounds) < 8:
@@ -319,7 +352,7 @@ def extract_page(page, section, page_no, gap_tol):
     uraian_idx = len(bounds) - 2
     if section in ("PENONAKTIFAN_H", "PENONAKTIFAN_K") and len(bounds) >= 9:
         uraian_idx = len(bounds) - 3  # kolom terakhir: tahun penyusunan
-    rows = extract_hj(page, section, page_no, bounds, gap_tol, uraian_idx=uraian_idx)
+    rows = extract_hj(page, section, page_no, bounds, gap_tol, uraian_idx=uraian_idx, lead=lead)
     return rows, {"page": page_no, "rows": len(rows),
                   "bounds": [round(b, 1) for b in bounds]}
 
@@ -355,18 +388,58 @@ def cmd_extract(args):
         print(f"gap_tol={gap_tol}", file=sys.stderr)
         w = csv.DictWriter(f, fieldnames=FIELDS)
         w.writeheader()
+        tahan = None  # baris terakhir halaman sebelumnya; ditulis setelah lanjutannya terbaca
         for p in pages:
-            rows, meta = extract_page(pdf.pages[p - 1], args.section, p, gap_tol)
+            lead = []
+            rows, meta = extract_page(pdf.pages[p - 1], args.section, p, gap_tol, lead=lead)
             if meta.get("error"):
                 print(f"  ! halaman {p}: {meta['error']}", file=sys.stderr)
                 continue
-            for r in rows:
-                r["doc"] = doc["id"]
-                w.writerow({k: r.get(k, "") for k in FIELDS})
-                n += 1
+            sambung_lanjutan(tahan, " ".join(lead))
+            if rows:
+                for r in ([tahan] if tahan else []) + rows[:-1]:
+                    r["doc"] = doc["id"]
+                    w.writerow({k: r.get(k, "") for k in FIELDS})
+                    n += 1
+                tahan = rows[-1]
             if p % 100 == 0:
                 print(f"  ... halaman {p}, {n} baris", file=sys.stderr)
+        if tahan:
+            tahan["doc"] = doc["id"]
+            w.writerow({k: tahan.get(k, "") for k in FIELDS})
+            n += 1
     print(f"selesai: {n} baris -> {args.out}", file=sys.stderr)
+
+
+def cmd_sambung(args):
+    """Tambal CSV hasil extract lama: keterangan kode di dasar halaman yang berlanjut ke halaman
+    berikutnya. Hanya halaman berikut dari kode yang keterangannya kosong/terpotong yang dibaca."""
+    m = load_manifest()
+    doc = get_doc(m, args.doc)
+    with open(args.csv, newline="", encoding="utf-8") as f:
+        rows = list(csv.DictReader(f))
+    terakhir = {}
+    for r in rows:
+        if r["kode"]:
+            terakhir[int(r["page"])] = r  # urutan CSV = urutan halaman
+    calon = {p: r for p, r in terakhir.items()
+             if not r["keterangan"].rstrip().endswith((".", ")"))}
+    n = 0
+    with pdfplumber.open(os.path.join(ROOT, doc["file"])) as pdf:
+        gap_tol = args.gap_tol or 1.4
+        for p, r in sorted(calon.items()):
+            if p >= len(pdf.pages):
+                continue
+            lead = []
+            _, meta = extract_page(pdf.pages[p], args.section, p + 1, gap_tol, lead=lead)
+            if not meta.get("error") and sambung_lanjutan(r, " ".join(lead)):
+                n += 1
+    with open(args.csv, "w", newline="", encoding="utf-8") as f:
+        w = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        w.writeheader()
+        w.writerows(rows)
+    print(f"{doc['short']} {args.section}: {len(calon)} kode di dasar halaman diperiksa, "
+          f"{n} keterangan disambung -> {args.csv}", file=sys.stderr)
 
 
 def main():
@@ -386,6 +459,13 @@ def main():
     p2.add_argument("--out", required=True)
     p2.add_argument("--gap-tol", type=float, dest="gap_tol")
     p2.set_defaults(func=cmd_extract)
+
+    p3 = sub.add_parser("sambung", help="tambal keterangan lintas halaman pada CSV hasil extract")
+    p3.add_argument("--doc", required=True)
+    p3.add_argument("--section", required=True)
+    p3.add_argument("--csv", required=True)
+    p3.add_argument("--gap-tol", type=float, dest="gap_tol")
+    p3.set_defaults(func=cmd_sambung)
 
     args = ap.parse_args()
     args.func(args)

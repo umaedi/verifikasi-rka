@@ -211,6 +211,8 @@ model MasterRekening {
   verified_by          String @default("")
   verified_at          String @default("")
   catatan              String @default("")
+  // penjelasan Kepmendagri di bawah uraian ("Digunakan untuk mencatat ..."), ditampilkan saat memilih rekening
+  keterangan           String @default("")
 
   @@map("master_rekening")
 }

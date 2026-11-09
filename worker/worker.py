@@ -29,7 +29,7 @@ from psycopg.types.json import Jsonb
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools"))
 import verify_dppa as v  # noqa: E402
-from pra_rka_doc import bentuk_doc  # noqa: E402
+from pra_rka_doc import bentuk_doc, kolom_temuan  # noqa: E402
 import cocok_sipd  # noqa: E402
 from envfile import load_env, require  # noqa: E402
 import notifikasi  # noqa: E402
@@ -116,10 +116,12 @@ def pracek_pra_rka(conn, mst, kamus):
         temuan = klp + list(temuan)
         urut = {"E": 0, "W": 1, "I": 2}
         temuan.sort(key=lambda t: (urut[t["severity"]], t["rule_id"]))
+        for t in temuan:
+            t["kolom"] = kolom_temuan(t)
         hasil = {"versi_mesin": engine_version(), "skor": v.skor(temuan), "cakupan": cakupan,
                  "jumlah": {s: sum(1 for t in temuan if t["severity"] == s) for s in "EWI"},
                  "temuan": [{k: ("" if t.get(k) is None else str(t[k])) for k in
-                             ("rule_id", "severity", "pesan", "baris", "kode", "diharapkan", "aktual", "rujukan")}
+                             ("rule_id", "severity", "pesan", "baris", "kolom", "kode", "diharapkan", "aktual", "rujukan")}
                             for t in temuan]}
         status = "SELESAI"
     except psycopg.OperationalError:

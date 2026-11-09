@@ -8,6 +8,9 @@ master lama di database tetap utuh.
 
 Pemakaian:
     .venv/bin/python tools/import_master_pg.py            # DATABASE_URL dari .env
+    .venv/bin/python tools/import_master_pg.py --keterangan-rekening
+        hanya memperbarui master_rekening.keterangan dari lampiran.sqlite (cepat; tabel lain
+        tidak disentuh). Impor penuh lewat jaringan lambat dan mengunci tabel master selama berjalan.
 """
 import hashlib
 import json
@@ -69,9 +72,25 @@ def coerce(value, pg_type):
     raise ValueError(f"tipe kolom {pg_type} belum ditangani")
 
 
+def keterangan_rekening(dsn):
+    lite = sqlite3.connect(LAMPIRAN_DB)
+    rows = lite.execute("SELECT kode, keterangan FROM master_rekening WHERE keterangan <> ''").fetchall()
+    lite.close()
+    with psycopg.connect(dsn) as conn, conn.cursor() as cur:
+        cur.execute("CREATE TEMP TABLE ket (kode text PRIMARY KEY, keterangan text) ON COMMIT DROP")
+        with cur.copy("COPY ket (kode, keterangan) FROM STDIN") as cp:
+            for r in rows:
+                cp.write_row(r)
+        cur.execute("UPDATE master_rekening m SET keterangan = k.keterangan FROM ket k "
+                    "WHERE m.kode = k.kode AND m.keterangan IS DISTINCT FROM k.keterangan")
+        print(f"keterangan rekening: {len(rows)} di sumber, {cur.rowcount} baris diperbarui")
+
+
 def main():
     load_env()
     dsn = require("DATABASE_URL", "Contoh: lihat .env.example.")
+    if "--keterangan-rekening" in sys.argv[1:]:
+        return keterangan_rekening(dsn)
     for p in (MASTER_DB, LAMPIRAN_DB, MANIFEST):
         if not os.path.exists(p):
             raise SystemExit(f"Berkas {p} tidak ada. Jalankan pipeline master dulu (README §Menjalankan).")

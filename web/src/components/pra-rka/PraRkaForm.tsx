@@ -5,7 +5,9 @@ import { useMemo, useState } from "react";
 import { Combobox } from "@/components/Combobox";
 import { rupiah } from "@/lib/format";
 import { BULAN, jumlahDari, PPN_PILIHAN, volumeDari, type Faktor } from "@/lib/praRkaHitung";
+import type { RekeningPilihan } from "@/app/api/master/rekening/route";
 import type { PraRkaView } from "@/lib/praRkaData";
+import { RekeningGrup, RekeningKeterangan } from "./RekeningKeterangan";
 
 export type Baris = {
   id?: string;
@@ -174,17 +176,17 @@ export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, pegaw
               </tbody>
             </table>
           </div>
-          <div>
+          <div data-kolom="sumberDana" data-buka>
             <label className="label">Sumber pendanaan</label>
             <Combobox endpoint="/api/master/sumber-dana" value={isian.sumberDana} placeholder="Pilih sumber pendanaan…"
               disabled={ro} onSelect={(s) => set("sumberDana", { kode: s.kode, uraian: s.uraian })} />
           </div>
-          <div>
+          <div data-kolom="lokasi">
             <label className="label">Lokasi <span className="normal-case text-muted">(input manual)</span></label>
             <input className="input" disabled={ro} value={isian.lokasi} onChange={(e) => set("lokasi", e.target.value)}
               placeholder="mis. Kab. Tulang Bawang, Semua Kecamatan, Semua Kelurahan" />
           </div>
-          <div>
+          <div data-kolom="waktu">
             <label className="label">Waktu pelaksanaan</label>
             <div className="flex items-center gap-2">
               <select className="input" disabled={ro} value={isian.waktuMulai} onChange={(e) => set("waktuMulai", Number(e.target.value))}>
@@ -196,11 +198,11 @@ export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, pegaw
               </select>
             </div>
           </div>
-          <div>
+          <div data-kolom="kelompokSasaran">
             <label className="label">Kelompok sasaran <span className="normal-case text-muted">(input manual)</span></label>
             <input className="input" disabled={ro} value={isian.kelompokSasaran} onChange={(e) => set("kelompokSasaran", e.target.value)} />
           </div>
-          <div>
+          <div data-kolom="alokasiSebelum">
             <label className="label">Alokasi {data.tahun - 1} <span className="normal-case text-muted">(input manual)</span></label>
             <AngkaInput disabled={ro} value={isian.alokasiSebelum} onChange={(v) => set("alokasiSebelum", v)} />
           </div>
@@ -208,11 +210,11 @@ export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, pegaw
             <label className="label">Alokasi {data.tahun} (otomatis)</label>
             <p className="input bg-page font-semibold">{rupiah(total)}</p>
           </div>
-          <div>
+          <div data-kolom="alokasiBerikut">
             <label className="label">Prakiraan maju {data.tahun + 1} <span className="normal-case text-muted">(input manual)</span></label>
             <AngkaInput disabled={ro} value={isian.alokasiBerikut} onChange={(v) => set("alokasiBerikut", v)} />
           </div>
-          <div>
+          <div data-kolom="penandatangan">
             <label className="label">Penandatangan (pegawai SKPD)</label>
             <select className="input" disabled={ro} value={isian.penandatanganNip} onChange={(e) => set("penandatanganNip", e.target.value)}>
               <option value="">— pilih —</option>
@@ -228,8 +230,8 @@ export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, pegaw
           <tbody>
             <tr>
               <td className="font-semibold text-heading">Capaian program</td>
-              <td><input className="input" disabled={ro} value={isian.capaianTolokUkur} onChange={(e) => set("capaianTolokUkur", e.target.value)} placeholder="Input manual (Renstra/Renja)" /></td>
-              <td><input className="input" disabled={ro} value={isian.capaianTarget} onChange={(e) => set("capaianTarget", e.target.value)} placeholder="mis. 100 Persen" /></td>
+              <td data-kolom="capaianTolokUkur"><input className="input" disabled={ro} value={isian.capaianTolokUkur} onChange={(e) => set("capaianTolokUkur", e.target.value)} placeholder="Input manual (Renstra/Renja)" /></td>
+              <td data-kolom="capaianTarget"><input className="input" disabled={ro} value={isian.capaianTarget} onChange={(e) => set("capaianTarget", e.target.value)} placeholder="mis. 100 Persen" /></td>
             </tr>
             <tr>
               <td className="font-semibold text-heading">Masukan</td>
@@ -239,7 +241,7 @@ export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, pegaw
             <tr>
               <td className="font-semibold text-heading">Keluaran</td>
               <td><span className="flex items-start gap-1.5"><Lock size={13} className="mt-1 shrink-0 text-muted" />{data.keluaranTolokUkur}</span></td>
-              <td>
+              <td data-kolom="keluaranTarget">
                 <div className="flex items-center gap-2">
                   <AngkaInput disabled={ro} value={isian.keluaranTarget} onChange={(v) => set("keluaranTarget", v)} desimal />
                   <span className="flex items-center gap-1 whitespace-nowrap text-sm text-heading"><Lock size={12} className="text-muted" />{data.keluaranSatuan}</span>
@@ -248,21 +250,23 @@ export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, pegaw
             </tr>
             <tr>
               <td className="font-semibold text-heading">Hasil</td>
-              <td><input className="input" disabled={ro} value={isian.hasilTolokUkur} onChange={(e) => set("hasilTolokUkur", e.target.value)} placeholder="Input manual (Renstra/Renja)" /></td>
-              <td><input className="input" disabled={ro} value={isian.hasilTarget} onChange={(e) => set("hasilTarget", e.target.value)} placeholder="mis. 90 Persen" /></td>
+              <td data-kolom="hasilTolokUkur"><input className="input" disabled={ro} value={isian.hasilTolokUkur} onChange={(e) => set("hasilTolokUkur", e.target.value)} placeholder="Input manual (Renstra/Renja)" /></td>
+              <td data-kolom="hasilTarget"><input className="input" disabled={ro} value={isian.hasilTarget} onChange={(e) => set("hasilTarget", e.target.value)} placeholder="mis. 90 Persen" /></td>
             </tr>
           </tbody>
         </table>
         <p className="mt-2 text-xs text-muted">Tolok ukur & satuan keluaran dikunci sesuai Kepmendagri; capaian program dan hasil diinput manual sampai data Renstra/Renja tersedia.</p>
       </Bagian>
 
-      <section className="card mb-6">
+      <section className="card mb-6" data-kolom="rincian" data-tip="Rincian belanja">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-3.5">
           <h2 className="text-base font-semibold">Rincian anggaran belanja</h2>
           {!ro && (
-            <div className="w-full max-w-md">
-              <Combobox endpoint="/api/master/rekening" value={null} placeholder="+ Tambah kode rekening belanja…"
-                onSelect={(r) => tambahBaris(r.kode, r.uraian)} />
+            <div className="w-full max-w-md" data-kolom="tambahRekening" data-buka data-tip="Pilih kode rekening di sini">
+              <Combobox<RekeningPilihan> endpoint="/api/master/rekening" value={null} placeholder="+ Tambah kode rekening belanja…"
+                onSelect={(r) => tambahBaris(r.kode, r.uraian)} rataKanan
+                grup={(r) => ({ kode: r.grup.kode, label: <RekeningGrup r={r} /> })}
+                detail={(r) => <RekeningKeterangan r={r} />} />
             </div>
           )}
         </header>
@@ -295,7 +299,7 @@ export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, pegaw
       </section>
 
       <Bagian judul="Keterangan" target="umum" {...cat}>
-        <textarea className="input" rows={3} disabled={ro} value={isian.keterangan} onChange={(e) => set("keterangan", e.target.value)} />
+        <textarea data-kolom="keterangan" className="input" rows={3} disabled={ro} value={isian.keterangan} onChange={(e) => set("keterangan", e.target.value)} />
       </Bagian>
     </>
   );
@@ -315,7 +319,7 @@ function Bagian({ judul, target, children, bisaPeriksa, catatanBaru, setCatatanB
   children: React.ReactNode;
 }) {
   return (
-    <section className="card mb-6">
+    <section className="card mb-6" data-kolom={target} data-tip={judul}>
       <header className="flex items-center justify-between gap-3 border-b border-line px-5 py-3.5">
         <h2 className="text-base font-semibold">{judul}</h2>
         {bisaPeriksa && <TambahCatatan target={target} catatanBaru={catatanBaru} setCatatanBaru={setCatatanBaru} />}
@@ -343,7 +347,7 @@ function RekeningBlok({ g, ro, bisaPeriksa, catatanDi, catatanBaru, setCatatanBa
   const sub = g.baris.reduce((s, b) => s + jumlahDari(volumeDari(b.koefisien), b.harga, b.ppnPersen), 0);
   return (
     <>
-      <tr className="bg-primary-soft/40">
+      <tr className="bg-primary-soft/40" data-kolom={`rekening:${g.kode}`} data-tip={`Rekening ${g.kode}`}>
         <td colSpan={4} className="!py-2">
           <span className="font-mono text-xs">{g.kode}</span> <span className="font-semibold text-heading">{g.uraian}</span>
         </td>
@@ -358,9 +362,10 @@ function RekeningBlok({ g, ro, bisaPeriksa, catatanDi, catatanBaru, setCatatanBa
       </tr>
       {g.baris.map((b) => {
         const target = b.id ? `rincian:${b.id}` : "";
+        const kol = (k: string) => (target ? `${target}:${k}` : undefined);
         const jumlah = jumlahDari(volumeDari(b.koefisien), b.harga, b.ppnPersen);
         return (
-          <tr key={b.kunci}>
+          <tr key={b.kunci} data-kolom={target || undefined}>
             <td>
               <div className="space-y-1.5">
                 <div className="grid grid-cols-2 gap-1.5">
@@ -369,9 +374,9 @@ function RekeningBlok({ g, ro, bisaPeriksa, catatanDi, catatanBaru, setCatatanBa
                   <input className="input !py-1 text-xs" disabled={ro} value={b.subKelompok} placeholder="[-] Sub kelompok (opsional)"
                     onChange={(e) => ubahBaris(b.kunci, (x) => ({ ...x, subKelompok: e.target.value }))} />
                 </div>
-                <input className="input !py-1" disabled={ro} value={b.uraian} placeholder="Uraian item (input manual)"
+                <input data-kolom={kol("uraian")} className="input !py-1" disabled={ro} value={b.uraian} placeholder="Uraian item (input manual)"
                   onChange={(e) => ubahBaris(b.kunci, (x) => ({ ...x, uraian: e.target.value }))} />
-                <input className="input !py-1 text-xs" disabled={ro} value={b.spesifikasi} placeholder="Spesifikasi"
+                <input data-kolom={kol("spesifikasi")} className="input !py-1 text-xs" disabled={ro} value={b.spesifikasi} placeholder="Spesifikasi"
                   onChange={(e) => ubahBaris(b.kunci, (x) => ({ ...x, spesifikasi: e.target.value }))} />
                 <CatatanTampil daftar={target ? catatanDi(target) : []} />
                 {bisaPeriksa && target && (
@@ -383,13 +388,13 @@ function RekeningBlok({ g, ro, bisaPeriksa, catatanDi, catatanBaru, setCatatanBa
               </div>
             </td>
             <td>
-              <div className="space-y-1">
+              <div className="space-y-1" data-kolom={kol("satuan")} data-tip={ro ? undefined : "Periksa satuan di sini"}>
                 {b.koefisien.map((f, i) => (
                   <div key={i} className="flex items-center gap-1">
                     {i > 0 && <span className="text-xs text-muted">×</span>}
                     <AngkaInput disabled={ro} value={f.volume} desimal className="!w-20 !py-1"
                       onChange={(v) => ubahBaris(b.kunci, (x) => ({ ...x, koefisien: x.koefisien.map((y, j) => (j === i ? { ...y, volume: v ?? 0 } : y)) }))} />
-                    <input className="input !w-24 !py-1 text-xs" disabled={ro} value={f.satuan} placeholder="satuan"
+                    <input data-fokus={i === 0 || undefined} className="input !w-24 !py-1 text-xs" disabled={ro} value={f.satuan} placeholder="satuan"
                       onChange={(e) => ubahBaris(b.kunci, (x) => ({ ...x, koefisien: x.koefisien.map((y, j) => (j === i ? { ...y, satuan: e.target.value } : y)) }))} />
                     {!ro && b.koefisien.length > 1 && (
                       <button type="button" className="text-muted hover:text-danger-ink" title="Hapus faktor"
@@ -405,8 +410,8 @@ function RekeningBlok({ g, ro, bisaPeriksa, catatanDi, catatanBaru, setCatatanBa
                 )}
               </div>
             </td>
-            <td><AngkaInput disabled={ro} value={b.harga} className="!py-1" onChange={(v) => ubahBaris(b.kunci, (x) => ({ ...x, harga: v ?? 0 }))} /></td>
-            <td>
+            <td data-kolom={kol("harga")}><AngkaInput disabled={ro} value={b.harga} className="!py-1" onChange={(v) => ubahBaris(b.kunci, (x) => ({ ...x, harga: v ?? 0 }))} /></td>
+            <td data-kolom={kol("ppn")}>
               <select className="input !py-1" disabled={ro} value={b.ppnPersen} onChange={(e) => ubahBaris(b.kunci, (x) => ({ ...x, ppnPersen: Number(e.target.value) }))}>
                 {PPN_PILIHAN.map((p) => <option key={p} value={p}>{p}%</option>)}
               </select>
