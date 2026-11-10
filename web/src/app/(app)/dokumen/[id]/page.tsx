@@ -17,7 +17,7 @@ export const metadata = { title: "Hasil verifikasi" };
 type HeaderField = { nilai?: string; kode?: string; uraian?: string; halaman?: number };
 
 function SkorRing({ skor }: { skor: number }) {
-  const warna = skor >= 80 ? "#71dd37" : skor >= 60 ? "#ffab00" : "#ff3e1d";
+  const warna = skor >= 80 ? "var(--color-primary)" : skor >= 60 ? "var(--color-warning)" : "var(--color-danger)";
   const r = 52;
   const k = 2 * Math.PI * r;
   return (

@@ -61,13 +61,13 @@ export function ProgressStepper({ documentId, status: status0, progress: progres
         {progress.map((s, i) => (
           <li key={s.kode} className="relative">
             {i < progress.length - 1 && (
-              <span className={`absolute top-4 left-10 hidden h-0.5 w-[calc(100%-2.5rem)] md:block ${s.status === "done" ? "bg-success" : "bg-line"}`} />
+              <span className={`absolute top-4 left-10 hidden h-0.5 w-[calc(100%-2.5rem)] md:block ${s.status === "done" ? "bg-primary" : "bg-line"}`} />
             )}
             <div className="flex items-center gap-2">
               <span
                 className={`relative z-[1] flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
                   {
-                    done: "bg-success text-white",
+                    done: "bg-primary text-white",
                     running: "bg-primary text-white",
                     failed: "bg-danger text-white",
                     pending: "bg-secondary-soft text-muted",
