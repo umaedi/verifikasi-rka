@@ -1,8 +1,9 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { after, NextResponse, type NextRequest } from "next/server";
 import { urlApp } from "@/lib/urlApp";
 import { audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { cocokSandi } from "@/lib/sandi";
+import { tautkanSiaptuba } from "@/lib/siaptubaDb";
 import { createSession } from "@/lib/session";
 
 const MAKS_GAGAL = 5;
@@ -58,5 +59,12 @@ export async function POST(req: NextRequest) {
   await prisma.user.update({ where: { id: user.id }, data: { gagalMasuk: 0, terkunciSampai: null, lastLoginAt: new Date() } });
   await audit(user.id, "login", "user", user.id, { via: "sandi", ip });
   await createSession(user.id);
+  // tautkan ke akun SIAPTUBA (penerima notifikasi) bila belum; setelah respons agar login tidak tertahan
+  if (!user.siaptubaId && user.nip) {
+    const nipUser = user.nip;
+    after(async () => {
+      try { await tautkanSiaptuba(user.id, nipUser); } catch (e) { console.warn("[siaptuba] gagal menautkan akun:", (e as Error).message); }
+    });
+  }
   return NextResponse.redirect(urlApp(user.wajibGantiSandi ? "/akun/sandi" : "/", req), 303);
 }

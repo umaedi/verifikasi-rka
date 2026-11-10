@@ -411,8 +411,9 @@ model AuditLog {
   @@map("audit_logs")
 }
 
-// ------------------------------------------------------------------ SIAPTUBA (salinan)
-// Diisi tools/sinkron_siaptuba.py dari tabel SIAPTUBA bpkad_skpds & profiles (baca saja).
+// ------------------------------------------------------------------ SKPD & pegawai
+// skpd: daftar SKPD SIPD (tools/impor_skpd_sipd.py), dikelola admin. pegawai: salinan lama profiles
+// SIAPTUBA (tidak disinkron lagi); data pegawai kini dicari langsung ke SIAPTUBA (web/src/lib/siaptubaDb.ts).
 
 // Dikelola admin (awalnya disalin dari SIAPTUBA bpkad_skpds; id lama dipertahankan).
 model Skpd {

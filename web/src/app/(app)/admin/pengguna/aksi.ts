@@ -7,6 +7,7 @@ import { audit, requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { LINGKUP_PERAN, PERAN_LABEL } from "@/lib/peran";
 import { hashSandi, sandiAcak } from "@/lib/sandi";
+import { cariPegawaiSiaptuba, tautkanSiaptuba } from "@/lib/siaptubaDb";
 
 export type HasilPengguna = { galat?: string; ok?: string; sandi?: string; id?: string } | null;
 
@@ -28,6 +29,16 @@ async function lingkup(role: Role, skpdId: number | null, bidangId: number | nul
   if (!bidang || bidang.skpdId !== skpdId) return "Bidang tidak termasuk SKPD yang dipilih.";
   if (!bidang.aktif) return `Bidang ${bidang.nama} nonaktif.`;
   return { skpdId, bidangId };
+}
+
+/** Tautkan ke akun SIAPTUBA lewat NIP; kegagalan tidak membatalkan penyimpanan. Mengembalikan keterangan singkat. */
+async function tautAman(userId: string, nip: string) {
+  try {
+    const r = await tautkanSiaptuba(userId, nip);
+    return r.tertaut ? " Tertaut ke akun SIAPTUBA (menerima notifikasi)." : r.pegawai ? " NIP ada di SIAPTUBA tetapi belum punya akun SIAPTUBA." : " NIP tidak ditemukan di SIAPTUBA.";
+  } catch {
+    return " (SIAPTUBA tidak dapat dihubungi; tautan notifikasi dicoba lagi saat pengguna masuk.)";
+  }
 }
 
 export async function simpanPengguna(_: HasilPengguna, f: FormData): Promise<HasilPengguna> {
@@ -56,16 +67,18 @@ export async function simpanPengguna(_: HasilPengguna, f: FormData): Promise<Has
         data: { nip, nama, jabatan, role, ...l, aktif, ...(lama.aktif && !aktif ? { sandiDiubahAt: new Date() } : {}) },
       });
       await audit(admin.id, "ubah_pengguna", "user", id, { nip, role, ...l, aktif });
+      const taut = await tautAman(id, nip);
       revalidatePath("/admin/pengguna");
-      return { ok: "Perubahan disimpan.", id };
+      return { ok: `Perubahan disimpan.${taut}`, id };
     }
     const sandi = sandiAcak();
     const baru = await prisma.user.create({
       data: { nip, nama, jabatan, role, ...l, passwordHash: await hashSandi(sandi), wajibGantiSandi: true, sandiDiubahAt: new Date() },
     });
     await audit(admin.id, "buat_pengguna", "user", baru.id, { nip, role, ...l });
+    const taut = await tautAman(baru.id, nip);
     revalidatePath("/admin/pengguna");
-    return { ok: `Akun ${nama} dibuat.`, sandi, id: baru.id };
+    return { ok: `Akun ${nama} dibuat.${taut}`, sandi, id: baru.id };
   } catch (e) {
     if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002") return { galat: `NIP ${nip} sudah dipakai akun lain.` };
     throw e;
@@ -89,12 +102,19 @@ export async function resetSandi(_: HasilPengguna, f: FormData): Promise<HasilPe
   return { ok: `Kata sandi sementara untuk ${u.nama} dibuat; sesi lamanya diakhiri.`, sandi, id };
 }
 
-/** Isi otomatis nama & jabatan dari data pegawai (sinkron SIAPTUBA) berdasarkan NIP. */
+/** Isi otomatis nama & jabatan dari data pegawai SIAPTUBA (kueri langsung, tabel profiles) berdasarkan NIP. */
 export async function cariPegawai(nip: string) {
   await requireUser(["admin"]);
-  const p = await prisma.pegawai.findUnique({
-    where: { nip: nip.replace(/\D/g, "") },
-    select: { namaLengkap: true, jabatan: true, skpdId: true, dummy: true },
-  });
-  return p;
+  try {
+    const p = await cariPegawaiSiaptuba(nip);
+    if (!p) return { ada: false as const };
+    // SKPD dipilih otomatis hanya bila nama SKPD SIAPTUBA sama dengan nama SKPD aktif (SIPD)
+    const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const aktif = p.skpdNama ? await prisma.skpd.findMany({ where: { status: "aktif" }, select: { id: true, nama: true } }) : [];
+    const skpd = aktif.find((s) => norm(s.nama) === norm(p.skpdNama!));
+    return { ada: true as const, namaLengkap: p.namaLengkap, jabatan: p.jabatan, skpdNama: p.skpdNama, skpdId: skpd?.id ?? null, punyaAkunSiaptuba: !!p.userId };
+  } catch (e) {
+    console.warn("[siaptuba] pencarian pegawai gagal:", (e as Error).message);
+    return { galat: "Database SIAPTUBA tidak dapat dihubungi; isi nama dan jabatan manual." };
+  }
 }

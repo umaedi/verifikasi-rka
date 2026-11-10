@@ -6,8 +6,8 @@ SKPD menyusun -> pra-cek -> ajukan -> BAPPERIDA kembalikan (catatan per baris)
 tanda tangan (Kepala SKPD saat ajukan, pemeriksa saat setujui), serta
 pembatasan akses tiap peran.
 
-Syarat: web (npm run dev) & worker berjalan, AUTH_DEV_LOGIN=true, SKPD hasil
-tools/sinkron_siaptuba.py tersedia. Data uji (sub kegiatan 2.16.01.2.02.0001
+Syarat: web (npm run dev) & worker berjalan, AUTH_DEV_LOGIN=true, tabel SKPD & pegawai
+terisi (tools/impor_skpd_sipd.py; pegawai dummy dari salinan lama). Data uji (sub kegiatan 2.16.01.2.02.0001
 Kominfo) dihapus di awal agar dapat diulang.
 
 Pemakaian:

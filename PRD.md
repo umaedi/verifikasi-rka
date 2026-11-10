@@ -287,10 +287,11 @@ FR-01..FR-09 = Modul B (verifikasi cetakan SIPD). FR-10..FR-20 = Modul A (PRA-RK
 
 - Rekap kepatuhan per SKPD, tren temuan, kode bermasalah terbanyak.
 
-### FR-10 Data SKPD & pegawai dari SIAPTUBA ✅
+### FR-10 Data SKPD & pegawai ✅
 
-- `tools/sinkron_siaptuba.py` membaca (tanpa menulis) tabel SIAPTUBA `bpkad_skpds` → `skpd` dan `profiles` → `pegawai` (bukan `users`). Sejak D43 SKPD dikelola admin: sinkron hanya **menambah** SKPD baru dan tidak menimpa yang sudah ada; pegawai tetap disalin ulang penuh.
-- Selama pengembangan, opsi `--dummy` mengisi kode SKPD yang kosong dengan kode format SIPD (segmen urusan dari Lampiran G) dan pegawai dummy berformat asli (NIP 18 digit, nama bergelar, pangkat/golongan); ditandai `kode_dummy`/`dummy`. Tanpa `--dummy`, data kosong membuat skrip berhenti dengan pesan jelas.
+- **SKPD** mengikuti daftar SKPD SIPD (`tools/impor_skpd_sipd.py`, Excel "<kode> <nama>"): kode & nama resmi, ID lama dipertahankan, SKPD yang tidak ada di SIPD dinonaktifkan; selanjutnya dikelola admin (D43, D49).
+- **Pegawai tidak disalin lagi** (`tools/sinkron_siaptuba.py` dihapus, D49): saat admin menambah akun, data pegawai dicari langsung ke tabel `profiles` SIAPTUBA berdasarkan NIP (`SIAPTUBA_DB_URL`, hanya SELECT) untuk mengisi nama bergelar, jabatan, dan SKPD. Akun ditautkan ke `users.id` SIAPTUBA (`users.siaptuba_id`, penerima notifikasi) saat disimpan admin atau otomatis saat pengguna masuk. Bila SIAPTUBA tidak dapat dihubungi, data diisi manual dan tautan dicoba lagi saat masuk berikutnya.
+- Tabel `pegawai` lama (berisi data dummy) hanya dipakai untuk PRA-RKA lama yang memilih penanda tangan dari daftar pegawai.
 
 ### FR-11 Penyusunan PRA-RKA ✅
 
@@ -591,14 +592,14 @@ SIAPTUBA ──kartu modul eksternal + SSO OAuth2──► web/  Next.js 16 + Ty
                                        users · audit_logs                pra-cek → ekstraksi → rule
                                                    ▲                     (tools/verify_dppa.py)
                                       tools/import_master_pg.py ◄── pipeline master tools/ (SQLite)
-                                       skpd · pegawai · pra_rka*  ◄── tools/sinkron_siaptuba.py ◄── MySQL SIAPTUBA
+                                       skpd · pegawai · pra_rka*      (pegawai dicari langsung ke MySQL SIAPTUBA per NIP)
                                                                        (bpkad_skpds, profiles; baca saja)
 ```
 
 - **Frontend/Backend**: Next.js 16 (App Router, tanpa Cache Components karena semua halaman membaca sesi) + TypeScript + Tailwind 4; komponen sendiri bergaya Sneat (bukan shadcn/ui) agar serupa SIAPTUBA.
 - **DB**: PostgreSQL 16 (server kantor) + Prisma 7 dengan adapter `@prisma/adapter-pg`; migrasi di `web/prisma/migrations`.
 - **Worker**: Python (3.9+; image Docker 3.12) + pdfplumber + psycopg 3. Dua antrean, keduanya `FOR UPDATE SKIP LOCKED`: pra-cek PRA-RKA (`pra_rka.pracek_status = ANTRE`, diproses lebih dulu karena ditunggu pengguna) dan dokumen SIPD (`documents.status = DRAFT`, D21; kolom `progress` untuk stepper; terkunci > 15 menit → `FAILED`). Koneksi database yang putus (mis. VPN) disambung ulang dengan jeda 5–60 detik.
-- **Sinkronisasi SIAPTUBA**: `SIAPTUBA_DB_URL` (akses baca MySQL) untuk `tools/sinkron_siaptuba.py`; dijalankan admin saat data SKPD/pegawai berubah.
+- **Database SIAPTUBA**: `SIAPTUBA_DB_URL` (akses baca MySQL): web mencari pegawai per NIP di tabel `profiles` dan menautkan akun ke `users.id` SIAPTUBA (D49).
 - **Penyimpanan file**: folder `UPLOAD_DIR` bersama web & worker (volume Docker); PDF diakses hanya lewat route terautentikasi. S3-compatible di Fase 2.
 - **Login**: SSO SIAPTUBA (OAuth2 authorization code ke Passport SIAPTUBA, profil dari `/api/sso/user`); login pengembangan hanya bila `AUTH_DEV_LOGIN=true` dan ditolak di production. Panduan: `docs/integrasi-siaptuba.md`.
 - **Deployment**: `docker-compose.yml` (web + worker), PostgreSQL eksternal.
@@ -720,6 +721,7 @@ Definisi selesai (DoD) Modul B: 20 dokumen uji (10 patuh, 10 bermasalah) diverif
 | D46 | Temuan pra-cek dapat diklik menuju kolom isiannya; pilihan kode rekening menampilkan keterangan Kepmendagri 050-5889 ("Digunakan untuk mencatat …") & dikelompokkan per rincian objek | ✅ diterapkan (2026-11-10) |
 | D47 | **Kepala SKPD** menambah & mengelola bidang SKPD-nya sendiri (SKPD paling paham strukturnya); admin tetap dapat mengelola bidang semua SKPD; akun pengguna tetap dibuat admin | ✅ diterapkan (2026-11-10) |
 | D48 | Revisi pagu: bidang menyusun PRA-RKA **tanpa menunggu pembagian pagu** (pembagian per bidang dihapus); **Kepala SKPD** dapat **mengubah** isian (Draft/Perlu revisi/Menunggu Kepala SKPD; perubahan tercatat di riwayat, persetujuannya mengikat versi isian baru) dan **menghapus** PRA-RKA bidang selama belum di pemeriksa (alasan wajib, isi disimpan di audit log, operator diberi notifikasi); angka pagu & pemakaian di lingkungan SKPD **hanya terlihat Kepala SKPD**; batas pagu ditegakkan saat Kepala SKPD menyetujui | ✅ diterapkan (2026-11-10) |
+| D49 | SKPD = daftar SKPD SIPD (impor Excel; non-SIPD dinonaktifkan). Data pegawai **tidak disalin**: dicari langsung ke database SIAPTUBA per NIP (isi form akun) dan akun ditautkan ke `users.id` SIAPTUBA untuk notifikasi; `tools/sinkron_siaptuba.py` dihapus | ✅ diterapkan (2026-11-10) |
 
 ### Pertanyaan yang Masih Terbuka
 

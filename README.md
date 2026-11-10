@@ -58,7 +58,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 cd web && npm install && ln -sf ../.env .env
 npx prisma migrate deploy && npx prisma generate && cd ..
 .venv/bin/python tools/import_master_pg.py        # butuh data/master/*.sqlite (lihat Pipeline master)
-.venv/bin/python tools/sinkron_siaptuba.py --dummy # SKPD (bpkad_skpds) & pegawai (profiles) dari SIAPTUBA
+.venv/bin/python tools/impor_skpd_sipd.py "data/excel/SKPD SIPD.xlsx" --tulis  # SKPD sesuai daftar SIPD
 
 .venv/bin/python worker/worker.py                  # terminal 1
 cd web && npm run dev                              # terminal 2 → http://localhost:3000
@@ -131,6 +131,8 @@ cd web && npx tsc --noEmit && npx eslint src
 ```sh
 # SKPD disamakan dengan daftar SKPD SIPD (Excel "<kode> <nama>"; tanpa --tulis = pratinjau)
 .venv/bin/python tools/impor_skpd_sipd.py "data/excel/SKPD SIPD.xlsx" --tulis
-# pegawai (profiles) & SKPD baru dari SIAPTUBA (SIAPTUBA_DB_URL); di server lewat container worker
-docker exec verifikasi-rka-worker python tools/sinkron_siaptuba.py
 ```
+
+Data pegawai tidak disalin: saat admin menambah akun, tombol **Data pegawai** mencari NIP
+langsung di tabel `profiles` SIAPTUBA (`SIAPTUBA_DB_URL`, hanya SELECT). Akun ditautkan ke
+`users.id` SIAPTUBA (penerima notifikasi) saat disimpan admin atau saat pengguna masuk.

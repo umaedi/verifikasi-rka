@@ -52,11 +52,13 @@ export function FormPengguna({ awal, skpd, bidang, diriSendiri }: {
 
   const ambilPegawai = () => mulai(async () => {
     const p = await cariPegawai(nip);
-    if (!p) { setInfo("NIP tidak ada di data pegawai; isi nama dan jabatan manual."); return; }
+    if ("galat" in p && p.galat) { setInfo(p.galat); return; }
+    if (!p.ada) { setInfo("NIP tidak ditemukan di SIAPTUBA; isi nama dan jabatan manual."); return; }
     setNama(p.namaLengkap);
     setJabatan(p.jabatan ?? "");
     if (p.skpdId) setSkpdId(p.skpdId);
-    setInfo(p.dummy ? "Diisi dari data pegawai (data dummy)." : "Diisi dari data pegawai SIAPTUBA.");
+    setInfo(`Diisi dari SIAPTUBA${p.skpdNama ? ` (unit: ${p.skpdNama}${p.skpdId ? "" : " — pilih SKPD manual"})` : ""}.`
+      + (p.punyaAkunSiaptuba ? " Akun akan ditautkan ke SIAPTUBA untuk notifikasi." : " Pegawai ini belum punya akun SIAPTUBA."));
   });
 
   if (selesaiBaru) {
@@ -81,7 +83,7 @@ export function FormPengguna({ awal, skpd, bidang, diriSendiri }: {
           <label className="label" htmlFor="nip">NIP (username)</label>
           <div className="flex gap-2">
             <input id="nip" name="nip" inputMode="numeric" required value={nip} onChange={(e) => setNip(e.target.value)} className="input font-mono" />
-            <button type="button" onClick={ambilPegawai} disabled={mencari || nip.replace(/\D/g, "").length < 8} className="btn btn-outline shrink-0" title="Isi nama & jabatan dari data pegawai">
+            <button type="button" onClick={ambilPegawai} disabled={mencari || nip.replace(/\D/g, "").length < 8} className="btn btn-outline shrink-0" title="Isi nama & jabatan dari data pegawai SIAPTUBA">
               {mencari ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />} Data pegawai
             </button>
           </div>
