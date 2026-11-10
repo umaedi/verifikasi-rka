@@ -76,7 +76,7 @@ Kata sandi sementara dicetak sekali dan wajib diganti saat pertama masuk. `tools
 butuh Python dengan `hashlib.scrypt` (OpenSSL); Python bawaan Xcode (LibreSSL) tidak punya.
 
 Untuk pengembangan, `AUTH_DEV_LOGIN=true` di `.env` menampilkan login dev tanpa kata sandi
-(pilih peran, SKPD, bidang); ditolak bila `NODE_ENV=production` kecuali
+(pilih peran, SKPD, bidang); dinonaktifkan bila `NODE_ENV=production` kecuali
 `AUTH_DEV_LOGIN_PRODUCTION=true` di server uji coba yang dilindungi kata sandi proxy.
 
 Notifikasi push memakai endpoint SIAPTUBA `POST /api/integrasi/verifikasi-rka/notifikasi`
