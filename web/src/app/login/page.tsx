@@ -14,7 +14,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const dev = devLoginEnabled();
   const [skpdList, bidangList] = dev
     ? await Promise.all([
-      prisma.skpd.findMany({ orderBy: [{ urutan: "asc" }, { nama: "asc" }], select: { id: true, nama: true } }),
+      prisma.skpd.findMany({ where: { status: "aktif" }, orderBy: [{ urutan: "asc" }, { nama: "asc" }], select: { id: true, nama: true } }),
       prisma.bidang.findMany({ where: { aktif: true }, orderBy: [{ urutan: "asc" }, { nama: "asc" }], select: { id: true, skpdId: true, nama: true } }),
     ])
     : [[], []];

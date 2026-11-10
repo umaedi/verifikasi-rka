@@ -9,7 +9,7 @@ export const metadata = { title: "Tambah pengguna" };
 export default async function PenggunaBaruPage() {
   await requireUser(["admin"]);
   const [skpd, bidang] = await Promise.all([
-    prisma.skpd.findMany({ orderBy: [{ urutan: "asc" }, { nama: "asc" }], select: { id: true, nama: true } }),
+    prisma.skpd.findMany({ where: { status: "aktif" }, orderBy: [{ urutan: "asc" }, { nama: "asc" }], select: { id: true, nama: true } }),
     prisma.bidang.findMany({ orderBy: [{ urutan: "asc" }, { nama: "asc" }], select: { id: true, skpdId: true, nama: true, aktif: true } }),
   ]);
   return (

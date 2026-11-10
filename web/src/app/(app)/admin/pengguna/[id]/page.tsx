@@ -12,9 +12,14 @@ export const metadata = { title: "Ubah pengguna" };
 export default async function UbahPenggunaPage({ params }: PageProps<"/admin/pengguna/[id]">) {
   const me = await requireUser(["admin"]);
   const { id } = await params;
+  const u0 = await prisma.user.findUnique({ where: { id }, select: { skpdId: true } });
   const [u, skpd, bidang, log] = await Promise.all([
     prisma.user.findUnique({ where: { id } }),
-    prisma.skpd.findMany({ orderBy: [{ urutan: "asc" }, { nama: "asc" }], select: { id: true, nama: true } }),
+    // SKPD nonaktif (tidak ada di SIPD) hanya ditampilkan bila masih dipakai akun ini
+    prisma.skpd.findMany({
+      where: { OR: [{ status: "aktif" }, ...(u0?.skpdId ? [{ id: u0.skpdId }] : [])] },
+      orderBy: [{ urutan: "asc" }, { nama: "asc" }], select: { id: true, nama: true, status: true },
+    }),
     prisma.bidang.findMany({ orderBy: [{ urutan: "asc" }, { nama: "asc" }], select: { id: true, skpdId: true, nama: true, aktif: true } }),
     prisma.auditLog.findMany({ where: { entity: "user", entityId: id }, orderBy: { createdAt: "desc" }, take: 8, include: { actor: { select: { nama: true } } } }),
   ]);

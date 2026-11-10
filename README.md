@@ -125,3 +125,12 @@ set -a; . ./.env; set +a
 .venv/bin/python tools/test_verify_dppa.py --pg    # mesin, master PostgreSQL
 cd web && npx tsc --noEmit && npx eslint src
 ```
+
+## Data SKPD & pegawai
+
+```sh
+# SKPD disamakan dengan daftar SKPD SIPD (Excel "<kode> <nama>"; tanpa --tulis = pratinjau)
+.venv/bin/python tools/impor_skpd_sipd.py "data/excel/SKPD SIPD.xlsx" --tulis
+# pegawai (profiles) & SKPD baru dari SIAPTUBA (SIAPTUBA_DB_URL); di server lewat container worker
+docker exec verifikasi-rka-worker python tools/sinkron_siaptuba.py
+```

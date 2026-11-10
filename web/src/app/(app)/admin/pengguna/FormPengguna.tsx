@@ -34,7 +34,7 @@ function SandiSementara({ hasil }: { hasil: HasilPengguna }) {
 
 export function FormPengguna({ awal, skpd, bidang, diriSendiri }: {
   awal: DataPengguna | null;
-  skpd: { id: number; nama: string }[];
+  skpd: { id: number; nama: string; status?: string }[];
   bidang: { id: number; skpdId: number; nama: string; aktif: boolean }[];
   diriSendiri?: boolean;
 }) {
@@ -108,7 +108,7 @@ export function FormPengguna({ awal, skpd, bidang, diriSendiri }: {
             <label className="label" htmlFor="skpdId">SKPD</label>
             <select id="skpdId" name="skpdId" required value={skpdId ?? ""} onChange={(e) => setSkpdId(e.target.value ? Number(e.target.value) : null)} className="input">
               <option value="">— pilih SKPD —</option>
-              {skpd.map((s) => <option key={s.id} value={s.id}>{s.nama}</option>)}
+              {skpd.map((s) => <option key={s.id} value={s.id}>{s.nama}{s.status === "nonaktif" ? " (nonaktif)" : ""}</option>)}
             </select>
           </div>
         )}
