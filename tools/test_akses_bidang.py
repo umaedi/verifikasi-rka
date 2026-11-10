@@ -88,17 +88,17 @@ def main():
     db.execute("DELETE FROM pra_rka WHERE sub_kegiatan_kode=%s AND skpd_id=%s AND tahun=2027", (SUB, KOMINFO))
 
     def pagu():
-        """Pagu SKPD (hanya bila belum ada) & pagu kedua bidang uji."""
+        """Pagu SKPD uji, hanya bila belum ada (pagu asli BAPPERIDA tidak diubah)."""
         db.execute("INSERT INTO pagu_skpd (tahun, skpd_id, nilai, catatan, updated_at) VALUES (2027, %s, %s, 'pagu uji (uji akses)', now()) "
                    "ON CONFLICT DO NOTHING", (KOMINFO, 10 ** 13))
-        for b in bid:
-            db.execute("INSERT INTO pagu_bidang (tahun, bidang_id, nilai, updated_at) VALUES (2027, %s, %s, now())", (b, 10 ** 12))
+    ada_pagu = db.execute("SELECT 1 FROM pagu_skpd WHERE tahun=2027 AND skpd_id=%s", (KOMINFO,)).fetchone() is not None
     try:
         s = {k: Sesi(base, nip) for k, (nip, *_) in akun.items()}
         for k, v in s.items():
             cek(f"login {k} -> beranda", v.akhir.rstrip("/") == base, v.akhir)
-        st, d = s["opA"].api("POST", "/api/pra-rka", {"subKegiatanKode": SUB})
-        cek("tanpa pagu bidang: PRA-RKA belum dapat dibuat (422)", st == 422 and "agu" in d.get("message", ""), (st, d))
+        if not ada_pagu:
+            st, d = s["opA"].api("POST", "/api/pra-rka", {"subKegiatanKode": SUB})
+            cek("tanpa pagu SKPD: PRA-RKA belum dapat dibuat (422)", st == 422 and "belum ditetapkan" in d.get("message", ""), (st, d))
         pagu()
         st, d = s["opA"].api("POST", "/api/pra-rka", {"subKegiatanKode": SUB})
         cek("operator bidang A membuat PRA-RKA", st == 201, (st, d))
@@ -111,7 +111,8 @@ def main():
         st, _ = bap.get(f"/pra-rka/{pid}")
         cek("BAPPERIDA tidak melihat Draft", st == 404, st)
         for k, sesi, path, harap in (("BAPPERIDA", bap, "/pagu", 200), ("opA", s["opA"], "/pagu", 404),
-                                     ("kadis", s["kadis"], "/pagu-bidang", 200), ("kabidA", s["kabidA"], "/pagu-bidang", 404),
+                                     ("kadis", s["kadis"], "/pagu-skpd", 200), ("kabidA", s["kabidA"], "/pagu-skpd", 404),
+                                     ("opA", s["opA"], "/pagu-skpd", 404),
                                      ("kadis", s["kadis"], "/bidang", 200), ("opA", s["opA"], "/bidang", 404)):
             st, _ = sesi.get(path)
             cek(f"{k} membuka {path} -> {harap}", st == harap, st)
@@ -123,11 +124,19 @@ def main():
             st == 409 and "id" not in d and BIDANG[0] in d.get("message", ""), (st, d))
         st, d = s["opA"].api("POST", "/api/pra-rka", {"subKegiatanKode": SUB})
         cek("bidang yang sama -> 409 dengan id PRA-RKA-nya", st == 409 and d.get("id") == pid, (st, d))
-        for k in ("opB", "kabidA", "kadis"):
+        for k in ("opB", "kabidA"):
             st, _ = s[k].api("PUT", f"/api/pra-rka/{pid}", BENAR)
             cek(f"{k} tidak dapat mengubah isian", st in (403, 404), st)
         st, d = s["opA"].api("PUT", f"/api/pra-rka/{pid}", BENAR)
         cek("operator bidang A dapat mengubah isian", st == 200, (st, d))
+        st, d = s["kadis"].api("PUT", f"/api/pra-rka/{pid}", BENAR)
+        cek("Kepala SKPD dapat mengubah isian PRA-RKA bidang", st == 200, (st, d))
+        # angka pagu di lingkungan SKPD hanya untuk Kepala SKPD (D48)
+        for k, harap in (("opA", False), ("kabidA", False), ("kadis", True)):
+            _, html = s[k].get(f"/pra-rka/{pid}")
+            _, beranda = s[k].get("/")
+            cek(f"{k} {'melihat' if harap else 'tidak melihat'} angka pagu", (("Pagu SKPD" in html) and ("Sudah diteruskan" in beranda)) == harap
+                if harap else ("Pagu SKPD" not in html and "Sudah diteruskan" not in beranda))
         st, _ = s["kabidA"].api("POST", "/api/pra-rka", {"subKegiatanKode": "2.16.01.2.02.0002"})
         cek("kepala bidang tidak dapat membuat PRA-RKA", st == 403, st)
 

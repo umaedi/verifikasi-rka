@@ -24,7 +24,7 @@ const MENU: Grup[] = [
   {
     header: "SKPD",
     items: [
-      { href: "/pagu-bidang", label: "Pagu Bidang", icon: Wallet, peran: ["kepala_skpd"] },
+      { href: "/pagu-skpd", label: "Pagu SKPD", icon: Wallet, peran: ["kepala_skpd"] },
       { href: "/bidang", label: "Bidang", icon: Building2, peran: ["kepala_skpd"] },
     ],
   },

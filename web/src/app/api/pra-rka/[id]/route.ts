@@ -4,7 +4,10 @@ import { Prisma } from "@/generated/prisma/client";
 import { apiUser, bacaJson } from "@/lib/api";
 import { audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { bisaEdit, jumlahDari, satuanDari, volumeDari } from "@/lib/praRka";
+import { rupiah as formatRupiah } from "@/lib/format";
+import { antrekanNotifikasiHapus } from "@/lib/notifikasi";
+import { bisaEdit, bisaHapus, jumlahDari, satuanDari, volumeDari } from "@/lib/praRka";
+import { snapshotPraRka } from "@/lib/praRkaData";
 
 const teks = (maks: number) => z.string().trim().max(maks).nullable().optional().transform((v) => v || null);
 const rupiah = z.coerce.number().int().min(0).max(1e15);
@@ -32,15 +35,16 @@ const Simpan = z.object({
   rincian: z.array(Rincian).max(500),
 }).refine((d) => d.waktuSelesai >= d.waktuMulai, "Bulan selesai tidak boleh sebelum bulan mulai.");
 
-// Simpan seluruh isian PRA-RKA (draft/revisi). Volume, jumlah, dan total dihitung ulang di server.
+// Simpan seluruh isian PRA-RKA (draft/revisi; Kepala SKPD juga saat menunggu persetujuannya).
+// Volume, jumlah, dan total dihitung ulang di server.
 export async function PUT(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id]">) {
-  const auth = await apiUser(["operator_skpd"]);
+  const auth = await apiUser(["operator_skpd", "kepala_skpd"]);
   if (auth.error) return auth.error;
   const { id } = await ctx.params;
   const pra = await prisma.praRka.findUnique({ where: { id } });
   if (!pra) return NextResponse.json({ message: "PRA-RKA tidak ditemukan." }, { status: 404 });
   if (!bisaEdit(auth.user, pra)) {
-    return NextResponse.json({ message: "PRA-RKA hanya dapat diubah oleh SKPD pemiliknya saat berstatus Draft atau Perlu revisi." }, { status: 403 });
+    return NextResponse.json({ message: "PRA-RKA hanya dapat diubah oleh operator bidangnya (Draft/Perlu revisi) atau Kepala SKPD (Draft/Perlu revisi/Menunggu Kepala SKPD)." }, { status: 403 });
   }
   const body = await bacaJson(req);
   if (body.error) return body.error;
@@ -91,6 +95,39 @@ export async function PUT(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id]
       },
     }),
   ]);
-  await audit(auth.user.id, "update", "pra_rka", id, { rincian: rincian.length, total: total.toString() });
+  if (auth.user.role === "kepala_skpd") {
+    // perubahan oleh Kepala SKPD tampil di riwayat agar bidang mengetahuinya
+    await prisma.praRkaRiwayat.create({
+      data: { praRkaId: id, aksi: "ubah", dari: pra.status, ke: pra.status, versi: pra.versi, actorId: auth.user.id,
+        catatan: `Isian diubah Kepala SKPD (total ${formatRupiah(total)}).` },
+    });
+  }
+  await audit(auth.user.id, "update", "pra_rka", id, { rincian: rincian.length, total: total.toString(), role: auth.user.role });
   return NextResponse.json({ ok: true, total: total.toString() });
+}
+
+const Hapus = z.object({ alasan: z.string().trim().min(5, "Tuliskan alasan penghapusan (minimal 5 karakter).").max(1000) });
+
+// Kepala SKPD menghapus PRA-RKA bidang yang belum sampai pemeriksa (D48). Isi terakhir disimpan di audit log.
+export async function DELETE(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id]">) {
+  const auth = await apiUser(["kepala_skpd"]);
+  if (auth.error) return auth.error;
+  const { id } = await ctx.params;
+  const pra = await prisma.praRka.findUnique({ where: { id }, include: { skpd: { select: { nama: true } } } });
+  if (!pra || pra.skpdId !== auth.user.skpdId) return NextResponse.json({ message: "PRA-RKA tidak ditemukan." }, { status: 404 });
+  if (!bisaHapus(auth.user, pra)) {
+    return NextResponse.json({ message: "PRA-RKA yang sudah di BAPPERIDA/BPKAD atau disetujui tidak dapat dihapus." }, { status: 409 });
+  }
+  const body = await bacaJson(req);
+  if (body.error) return body.error;
+  const p = Hapus.safeParse(body.data);
+  if (!p.success) return NextResponse.json({ message: p.error.issues[0].message }, { status: 422 });
+  const isi = await snapshotPraRka(id);
+  await prisma.$transaction(async (tx) => {
+    // notifikasi dicatat sebelum dihapus; tautan outbox ke PRA-RKA menjadi null (ON DELETE SET NULL)
+    await antrekanNotifikasiHapus(tx, pra, p.data.alasan);
+    await tx.praRka.delete({ where: { id } });
+  });
+  await audit(auth.user.id, "hapus", "pra_rka", id, { alasan: p.data.alasan, status: pra.status, isi });
+  return NextResponse.json({ ok: true });
 }

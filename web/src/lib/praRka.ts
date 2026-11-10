@@ -50,7 +50,16 @@ export function bisaLihat(user: CurrentUser, p: PraRef) {
 }
 
 export function bisaEdit(user: CurrentUser, p: PraRef) {
-  return user.role === "operator_skpd" && sebidang(user, p) && (p.status === "DRAFT" || p.status === "REVISI");
+  if (user.role === "operator_skpd") return sebidang(user, p) && (p.status === "DRAFT" || p.status === "REVISI");
+  // Kepala SKPD dapat mengubah PRA-RKA bidang sebelum/sesaat memutuskannya (D48); tidak saat di Kepala Bidang
+  if (user.role === "kepala_skpd") return user.skpdId === p.skpdId && ["DRAFT", "REVISI", "DIAJUKAN_KADIS"].includes(p.status);
+  return false;
+}
+
+/** Kepala SKPD dapat menghapus PRA-RKA bidang selama masih di lingkungan SKPD (belum di pemeriksa/disetujui). */
+export function bisaHapus(user: CurrentUser, p: PraRef) {
+  return user.role === "kepala_skpd" && user.skpdId === p.skpdId
+    && ["DRAFT", "REVISI", "DIAJUKAN_KABID", "DIAJUKAN_KADIS"].includes(p.status);
 }
 
 /** Operator bidang pemilik: boleh mengunggah cetakan SIPD untuk pencocokan. */

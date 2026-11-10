@@ -46,6 +46,13 @@ export function hashSnapshot(snapshot: Prisma.JsonValue) {
   return sha256(JSON.stringify(kanonik(snapshot)));
 }
 
+/** Hash isian saja (tanpa status & versi, yang berubah sepanjang alur): untuk mendeteksi perubahan isian. */
+export function hashIsian(snapshot: unknown) {
+  const { status: _s, versi: _v, ...isi } = JSON.parse(JSON.stringify(snapshot)) as Record<string, unknown>;
+  void _s; void _v;
+  return sha256(JSON.stringify(kanonik(isi as Prisma.JsonValue)));
+}
+
 type Tx = Prisma.TransactionClient;
 
 /**

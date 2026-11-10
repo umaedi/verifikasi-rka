@@ -9,14 +9,14 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { waktu } from "@/lib/format";
 import { PERAN_LABEL } from "@/lib/peran";
-import { bisaEdit, bisaLihat, bisaPeriksa, milikOperator, STATUS_PRA_RKA, TAHAP } from "@/lib/praRka";
+import { bisaEdit, bisaHapus, bisaLihat, bisaPeriksa, milikOperator, STATUS_PRA_RKA, TAHAP } from "@/lib/praRka";
 import { muatPraRka } from "@/lib/praRkaData";
 import { infoPagu } from "@/lib/pagu";
 import { identitasPemeriksa } from "@/lib/tandaTangan";
 
 export const metadata = { title: "PRA-RKA" };
 
-const AKSI = { buat: "Dibuat", ajukan: "Diajukan", setujui: "Disetujui", kembalikan: "Dikembalikan" } as const;
+const AKSI = { buat: "Dibuat", ajukan: "Diajukan", setujui: "Disetujui", kembalikan: "Dikembalikan", ubah: "Diubah" } as const;
 
 export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">) {
   const user = await requireUser();
@@ -60,11 +60,15 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
         key={data.updatedAt + data.status}
         data={data}
         bisaEdit={bisaEdit(user, ref)}
+        bisaAjukan={user.role === "operator_skpd"}
+        bisaHapus={bisaHapus(user, ref)}
         bisaPeriksa={periksa}
         tahap={TAHAP[data.status]?.label ?? null}
         catatan={catatan.map((c) => ({ id: c.id, target: c.target, isi: c.isi, tahap: c.tahap, versi: c.versi }))}
         penandaPemeriksa={periksa ? await identitasPemeriksa(prisma, user) : null}
-        pagu={await infoPagu({ id: data.id, tahun: data.tahun, skpdId: data.skpd.id, bidangId: data.ref.bidangId })}
+        // angka pagu: Kepala SKPD, pemeriksa, admin; tidak untuk operator & Kepala Bidang (D48)
+        pagu={["kepala_skpd", "verifikator_bapperida", "verifikator_bpkad", "admin"].includes(user.role)
+          ? await infoPagu({ id: data.id, tahun: data.tahun, skpdId: data.skpd.id }) : null}
       />
 
       {data.status === "DISETUJUI" && (

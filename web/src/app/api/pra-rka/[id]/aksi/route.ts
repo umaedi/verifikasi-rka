@@ -8,7 +8,7 @@ import { bisaEdit, bisaPeriksa, TAHAP } from "@/lib/praRka";
 import { antrekanNotifikasiAlur } from "@/lib/notifikasi";
 import { cekPagu, infoPagu } from "@/lib/pagu";
 import { snapshotPraRka } from "@/lib/praRkaData";
-import { bacaTandaTangan, hashSnapshot, identitasPemeriksa, sha256, TandaTanganInput } from "@/lib/tandaTangan";
+import { bacaTandaTangan, hashIsian, hashSnapshot, identitasPemeriksa, sha256, TandaTanganInput } from "@/lib/tandaTangan";
 
 const Aksi = z.object({
   aksi: z.enum(["ajukan", "setujui", "kembalikan"]),
@@ -41,8 +41,6 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
     if (pra.pracekStatus !== "SELESAI") return NextResponse.json({ message: "Jalankan pra-cek atas isian terakhir sebelum mengajukan." }, { status: 422 });
     const e = (pra.pracek as Pracek)?.jumlah?.E ?? 0;
     if (e > 0) return NextResponse.json({ message: `Pra-cek masih menemukan ${e} Error. Perbaiki dulu sebelum mengajukan.` }, { status: 422 });
-    const salahPagu = cekPagu(await infoPagu(pra), Number(pra.totalAnggaran));
-    if (salahPagu) return NextResponse.json({ message: salahPagu }, { status: 422 });
     // D44: setiap pengajuan (termasuk revisi) disetujui Kepala Bidang lalu Kepala SKPD;
     // PRA-RKA lama tanpa bidang langsung ke Kepala SKPD
     const [kabid, kadis] = await Promise.all([
@@ -63,6 +61,13 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
     }
     ke = aksi === "setujui" ? tahap.lanjut : "REVISI";
     if (aksi === "setujui" && pra.status === "DIAJUKAN_KADIS") {
+      // Kepala SKPD dapat mengubah isian (D48): pra-cek wajib bersih atas isian terakhir; total yang
+      // diteruskan ke pemeriksa tidak boleh melebihi pagu SKPD
+      if (pra.pracekStatus !== "SELESAI") return NextResponse.json({ message: "Jalankan pra-cek atas isian terakhir sebelum menyetujui." }, { status: 422 });
+      const e = (pra.pracek as Pracek)?.jumlah?.E ?? 0;
+      if (e > 0) return NextResponse.json({ message: `Pra-cek masih menemukan ${e} Error. Perbaiki dulu sebelum menyetujui.` }, { status: 422 });
+      const salahPagu = cekPagu(await infoPagu(pra), Number(pra.totalAnggaran));
+      if (salahPagu) return NextResponse.json({ message: salahPagu }, { status: 422 });
       // revisi kembali ke pemeriksa yang mengembalikan (D33): BPKAD bila pengembalian terakhir dari BPKAD
       const terakhir = await prisma.praRkaRiwayat.findFirst({
         where: { praRkaId: id, aksi: "kembalikan", dari: { in: ["DIAJUKAN_BAPPERIDA", "DIAJUKAN_BPKAD"] } }, orderBy: { createdAt: "desc" },
@@ -83,6 +88,14 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
   await prisma.$transaction(async (tx) => {
     if (aksi === "ajukan") {
       await tx.praRkaVersi.create({ data: { praRkaId: id, versi, snapshot: await snapshotPraRka(id, tx) } });
+    } else if (aksi === "setujui" && pra.status === "DIAJUKAN_KADIS") {
+      // isian diubah Kepala SKPD sejak diajukan: versi baru, tanda tangan mengikat isian yang diteruskan
+      const kini = await snapshotPraRka(id, tx);
+      const lama = await tx.praRkaVersi.findUnique({ where: { praRkaId_versi: { praRkaId: id, versi } } });
+      if (!lama || hashIsian(lama.snapshot) !== hashIsian(kini)) {
+        versi += 1;
+        await tx.praRkaVersi.create({ data: { praRkaId: id, versi, snapshot: kini } });
+      }
     }
     const keDiperiksa = (ke === "DIAJUKAN_BAPPERIDA" || ke === "DIAJUKAN_BPKAD") && !pra.sampaiPemeriksaAt;
     await tx.praRka.update({

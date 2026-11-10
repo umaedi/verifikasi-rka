@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, CircleAlert, Loader2, LocateFixed, Play, Save, Send, Undo2 } from "lucide-react";
+import { CheckCircle2, CircleAlert, Loader2, LocateFixed, Play, Save, Send, Trash2, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { SignaturePad, type TandaTangan } from "@/components/SignaturePad";
@@ -25,37 +25,33 @@ function payload(i: Isian) {
   };
 }
 
-/** Pagu bidang & SKPD dengan total isian yang sedang diedit (belum tersimpan pun dihitung). */
+/** Pagu SKPD bila PRA-RKA ini diteruskan, dengan total isian yang sedang diedit (belum tersimpan pun dihitung). */
 function RingkasPagu({ pagu, total }: { pagu: InfoPagu; total: number }) {
-  const baris = (label: string, nilai: number | null, pakaiLain: number) => {
-    if (nilai == null) return <p className="text-xs text-warning-ink">{label}: belum ditetapkan</p>;
-    const sisa = nilai - pakaiLain - total;
-    return (
-      <div className="text-xs">
-        <div className="flex justify-between gap-2"><span className="text-muted">{label}</span><span className="font-semibold text-heading">{rupiah(nilai)}</span></div>
-        <div className="flex justify-between gap-2"><span className="text-muted">PRA-RKA lain</span><span>{rupiah(pakaiLain)}</span></div>
-        <div className={`flex justify-between gap-2 font-semibold ${sisa < 0 ? "text-danger-ink" : "text-success-ink"}`}>
-          <span>{sisa < 0 ? "Melebihi pagu" : "Sisa setelah PRA-RKA ini"}</span><span>{rupiah(Math.abs(sisa))}</span>
-        </div>
-      </div>
-    );
-  };
+  if (pagu.paguSkpd == null) return <p className="mt-3 border-t border-line pt-3 text-xs text-warning-ink">Pagu SKPD belum ditetapkan BAPPERIDA.</p>;
+  const sisa = pagu.paguSkpd - pagu.diteruskanLain - total;
+  const r = (label: string, v: number, kelas = "") => (
+    <div className={`flex justify-between gap-2 ${kelas}`}><span className={kelas ? "" : "text-muted"}>{label}</span><span>{rupiah(v)}</span></div>
+  );
   return (
-    <div className="mt-3 space-y-2 border-t border-line pt-3">
-      {pagu.bidangNama && baris(`Pagu ${pagu.bidangNama}`, pagu.paguBidang, pagu.terpakaiBidangLain)}
-      {baris("Pagu SKPD", pagu.paguSkpd, pagu.terpakaiSkpdLain)}
+    <div className="mt-3 space-y-0.5 border-t border-line pt-3 text-xs">
+      {r("Pagu SKPD", pagu.paguSkpd, "font-semibold text-heading")}
+      {r("PRA-RKA lain sudah diteruskan", pagu.diteruskanLain)}
+      {r("PRA-RKA lain dalam proses SKPD", pagu.prosesLain)}
+      {r(sisa < 0 ? "Bila diteruskan: melebihi pagu" : "Sisa bila PRA-RKA ini diteruskan", Math.abs(sisa), `font-semibold ${sisa < 0 ? "text-danger-ink" : "text-success-ink"}`)}
     </div>
   );
 }
 
-export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, catatan, penandaPemeriksa, pagu }: {
+export function PraRkaHalaman({ data, bisaEdit, bisaAjukan, bisaHapus, bisaPeriksa, tahap, catatan, penandaPemeriksa, pagu }: {
   data: PraRkaView;
   bisaEdit: boolean;
+  bisaAjukan: boolean; // operator bidang; Kepala SKPD dapat mengubah tetapi tidak mengajukan
+  bisaHapus: boolean; // Kepala SKPD, selama PRA-RKA masih di lingkungan SKPD (D48)
   bisaPeriksa: boolean;
   tahap: string | null;
   catatan: Catatan[];
   penandaPemeriksa: { nama: string; nip: string | null; jabatan: string | null } | null;
-  pagu: InfoPagu;
+  pagu: InfoPagu | null; // null: peran tanpa akses angka pagu
 }) {
   const router = useRouter();
   const [isian, setIsianRaw] = useState<Isian>(() => isianAwal(data));
@@ -110,6 +106,15 @@ export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, catatan, pen
     if (await panggil("pracek", `/api/pra-rka/${data.id}/pracek`, { method: "POST" })) setPracekStatus("ANTRE");
   }
 
+  async function hapus() {
+    const alasan = window.prompt("Hapus PRA-RKA ini? Bidang penyusun akan diberi tahu. Tuliskan alasannya:");
+    if (alasan == null) return;
+    if (await panggil("hapus", `/api/pra-rka/${data.id}`, { method: "DELETE", body: JSON.stringify({ alasan }) })) {
+      router.push("/pra-rka?dihapus=1");
+      router.refresh();
+    }
+  }
+
   async function aksi(nama: "ajukan" | "setujui" | "kembalikan") {
     const catatanBaris = Object.entries(catatanBaru).filter(([, v]) => v.trim()).map(([target, isi]) => ({ target, isi }));
     const r = await panggil(nama, `/api/pra-rka/${data.id}/aksi`, {
@@ -124,6 +129,8 @@ export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, catatan, pen
   }
 
   const e = pracek?.jumlah.E ?? 0;
+  // Kepala SKPD yang mengubah isian saat menyetujui: wajib simpan & pra-cek bersih (diperiksa juga di server)
+  const siapSetujui = !(bisaEdit && bisaPeriksa) || (!ubah && pracekStatus === "SELESAI" && e === 0);
   const siapAjukan = bisaEdit && !ubah && pracekStatus === "SELESAI" && e === 0 && isian.rincian.length > 0;
   // D44: pengajuan diteruskan ke Kepala Bidang (PRA-RKA lama tanpa bidang: Kepala SKPD); tanpa tanda tangan operator
   const tujuanAjukan = data.bidang ? "Kepala Bidang" : "Kepala SKPD";
@@ -140,7 +147,7 @@ export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, catatan, pen
           <p className="text-xs text-muted">Total anggaran</p>
           <p className="text-2xl font-bold text-heading">{rupiah(totalIsian(isian))}</p>
           <p className="mt-1 text-xs text-muted">{isian.rincian.length} item belanja</p>
-          <RingkasPagu pagu={pagu} total={totalIsian(isian)} />
+          {pagu && <RingkasPagu pagu={pagu} total={totalIsian(isian)} />}
           {ubah && <p className="mt-3 rounded bg-warning-soft px-3 py-2 text-xs text-warning-ink">Ada perubahan yang belum disimpan.</p>}
           {pesan && (
             <p className={`mt-3 rounded px-3 py-2 text-xs ${pesan.ok ? "bg-success-soft text-success-ink" : "bg-danger-soft text-danger-ink"}`}>{pesan.teks}</p>
@@ -153,12 +160,23 @@ export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, catatan, pen
               <button onClick={jalankanPracek} disabled={!!sibuk || pracekStatus === "ANTRE" || pracekStatus === "PROSES"} className="btn btn-outline justify-center">
                 {sibuk === "pracek" || pracekStatus === "ANTRE" || pracekStatus === "PROSES" ? <Loader2 size={16} className="animate-spin" /> : <Play size={16} />} Pra-cek
               </button>
-              <button onClick={() => aksi("ajukan")} disabled={!!sibuk || !siapAjukan} className="btn btn-primary justify-center">
-                {sibuk === "ajukan" ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Ajukan ke {tujuanAjukan}
-              </button>
-              {!siapAjukan && <p className="text-xs text-muted">Ajukan aktif setelah isian disimpan dan pra-cek bersih dari Error.</p>}
-              {siapAjukan && <p className="text-xs text-muted">Disetujui {tujuanAjukan}{data.bidang ? " lalu Kepala SKPD" : ""} sebelum diteruskan ke BAPPERIDA.</p>}
+              {bisaAjukan ? (
+                <>
+                  <button onClick={() => aksi("ajukan")} disabled={!!sibuk || !siapAjukan} className="btn btn-primary justify-center">
+                    {sibuk === "ajukan" ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Ajukan ke {tujuanAjukan}
+                  </button>
+                  {!siapAjukan && <p className="text-xs text-muted">Ajukan aktif setelah isian disimpan dan pra-cek bersih dari Error.</p>}
+                  {siapAjukan && <p className="text-xs text-muted">Disetujui {tujuanAjukan}{data.bidang ? " lalu Kepala SKPD" : ""} sebelum diteruskan ke BAPPERIDA.</p>}
+                </>
+              ) : (
+                <p className="text-xs text-muted">Perubahan Anda tercatat di riwayat dan terlihat oleh bidang penyusun. Jalankan pra-cek ulang setelah menyimpan.</p>
+              )}
             </div>
+          )}
+          {bisaHapus && (
+            <button onClick={hapus} disabled={!!sibuk} className="btn btn-outline mt-2 w-full justify-center hover:!border-danger hover:!text-danger-ink">
+              {sibuk === "hapus" ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} Hapus PRA-RKA
+            </button>
           )}
         </Card>
 
@@ -223,10 +241,11 @@ export function PraRkaHalaman({ data, bisaEdit, bisaPeriksa, tahap, catatan, pen
               <button onClick={() => aksi("kembalikan")} disabled={!!sibuk} className="btn btn-outline justify-center hover:!border-danger hover:!text-danger-ink">
                 {sibuk === "kembalikan" ? <Loader2 size={16} className="animate-spin" /> : <Undo2 size={16} />} Kembalikan
               </button>
-              <button onClick={() => aksi("setujui")} disabled={!!sibuk || !ttd} title={ttd ? undefined : "Tanda tangan dulu"} className="btn btn-primary justify-center">
+              <button onClick={() => aksi("setujui")} disabled={!!sibuk || !ttd || !siapSetujui} title={ttd ? undefined : "Tanda tangan dulu"} className="btn btn-primary justify-center">
                 {sibuk === "setujui" ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />} Setujui
               </button>
             </div>
+            {!siapSetujui && <p className="mt-2 text-xs text-warning-ink">Isian diubah: simpan lalu jalankan pra-cek sampai bersih dari Error sebelum menyetujui.</p>}
             {!ttd && <p className="mt-2 text-xs text-muted">Setujui aktif setelah tanda tangan dibubuhkan. Kembalikan tidak memerlukan tanda tangan.</p>}
           </Card>
         )}

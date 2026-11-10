@@ -17,7 +17,7 @@ const SUBJUDUL: Partial<Record<string, string>> = {
 
 export default async function DaftarPage({ searchParams }: PageProps<"/pra-rka">) {
   const user = await requireUser();
-  const { status } = await searchParams;
+  const { status, dihapus } = await searchParams;
   const pilih = typeof status === "string" && status in STATUS_PRA_RKA ? (status as PraRkaStatus) : null;
   const lingkup = { tahun: TAHUN_PRA_RKA, ...lingkupDaftar(user) };
   const [rows, hitung] = await Promise.all([
@@ -37,6 +37,7 @@ export default async function DaftarPage({ searchParams }: PageProps<"/pra-rka">
         subtitle={SUBJUDUL[user.role] ?? "PRA-RKA yang sudah diajukan SKPD."}
         action={user.role === "operator_skpd" && <Link href="/pra-rka/baru" className="btn btn-primary"><FilePlus2 size={16} /> Susun PRA-RKA</Link>}
       />
+      {dihapus === "1" && <p className="mb-4 rounded-md bg-success-soft px-4 py-2 text-sm text-success-ink" role="status">PRA-RKA dihapus; bidang penyusun diberi tahu.</p>}
       <div className="mb-4 flex flex-wrap gap-2">
         <Link href="/pra-rka" className={`btn btn-sm ${pilih ? "btn-outline" : "btn-primary"}`}>Semua ({semua})</Link>
         {(Object.keys(STATUS_PRA_RKA) as PraRkaStatus[])

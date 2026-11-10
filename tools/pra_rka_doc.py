@@ -133,28 +133,10 @@ def bentuk_doc(conn, pra_id, kamus=None):
         if t and re.fullmatch(r"[\d.,]+", t):
             tambah("W", f"Target {label} \"{t}\" tanpa satuan (mis. \"{t} Persen\").", label, KOLOM[kol])
 
-    # PAGU (D45): total PRA-RKA sebidang/SKPD (semua status, termasuk ini) <= pagu bidang/SKPD
-    def jumlah(sql, arg):
-        return int(conn.execute(sql, arg).fetchone()["n"] or 0)
-    ps = conn.execute("SELECT nilai FROM pagu_skpd WHERE tahun=%s AND skpd_id=%s", (p["tahun"], p["skpd_id"])).fetchone()
-    lain_skpd = jumlah("SELECT sum(total_anggaran) AS n FROM pra_rka WHERE tahun=%s AND skpd_id=%s AND id<>%s",
-                       (p["tahun"], p["skpd_id"], pra_id))
-    if ps is None:
+    # PAGU (D45/D48): bidang menyusun setelah BAPPERIDA menetapkan pagu SKPD. Pesan pra-cek terlihat
+    # operator, jadi tanpa angka; batas total ditegakkan saat Kepala SKPD menyetujui (web/src/lib/pagu.ts)
+    if conn.execute("SELECT 1 FROM pagu_skpd WHERE tahun=%s AND skpd_id=%s", (p["tahun"], p["skpd_id"])).fetchone() is None:
         tambah("E", "Pagu SKPD belum ditetapkan BAPPERIDA.", "Pagu", "rincian", "PAGU")
-    elif lain_skpd + total > int(ps["nilai"]):
-        tambah("E", f"Total PRA-RKA SKPD {_rp(lain_skpd + total)} melebihi pagu SKPD {_rp(ps['nilai'])} "
-                    f"(lebih {_rp(lain_skpd + total - int(ps['nilai']))}).", "Pagu", "rincian", "PAGU")
-    if p["bidang_id"] is not None:
-        pb = conn.execute("SELECT b.nama, pb.nilai FROM bidang b LEFT JOIN pagu_bidang pb ON pb.bidang_id=b.id AND pb.tahun=%s "
-                          "WHERE b.id=%s", (p["tahun"], p["bidang_id"])).fetchone()
-        lain = jumlah("SELECT sum(total_anggaran) AS n FROM pra_rka WHERE tahun=%s AND bidang_id=%s AND id<>%s",
-                      (p["tahun"], p["bidang_id"], pra_id))
-        if pb["nilai"] is None:
-            tambah("E", f"Pagu {pb['nama']} belum dibagi Kepala SKPD.", "Pagu", "rincian", "PAGU")
-        elif lain + total > int(pb["nilai"]):
-            tambah("E", f"Total PRA-RKA {pb['nama']} {_rp(lain + total)} melebihi pagu bidang {_rp(pb['nilai'])} "
-                        f"(lebih {_rp(lain + total - int(pb['nilai']))}); kurangi rincian atau minta Kepala SKPD menambah "
-                        "pagu bidang.", "Pagu", "rincian", "PAGU")
 
     if kamus:
         # salah ketik pada isian teks yang diketik SKPD (indikator keluaran dari master tidak diperiksa)

@@ -90,28 +90,42 @@ export async function antrekanNotifikasiAlur(
 ) {
   const base = process.env.APP_URL?.replace(/\/$/, "");
   for (const m of pesanAlur(aksi, dari, ke, pra, versi, catatan)) {
-    const k = m.kepada;
-    const users = await tx.user.findMany({
-      where: {
-        role: k.role, aktif: true,
-        ...(k.skpdId ? { skpdId: k.skpdId } : {}), ...(k.bidangId ? { bidangId: k.bidangId } : {}), ...(k.userId ? { id: k.userId } : {}),
-      },
-      select: { siaptubaId: true, nip: true },
-    });
-    // akun SIAPTUBA penerima: akun lokal lewat NIP -> pegawai.siaptuba_user_id; akun SSO lama
-    // memakai siaptubaId (akun login dev "dev-…" tidak punya pasangan di SIAPTUBA)
-    const nip = users.map((u) => u.nip).filter((x): x is string => !!x);
-    const pegawai = nip.length ? await tx.pegawai.findMany({ where: { nip: { in: nip } }, select: { nip: true, siaptubaUserId: true } }) : [];
-    const lewatNip = new Map(pegawai.map((g) => [g.nip, g.siaptubaUserId]));
-    const penerima = [...new Set(users.map((u) => (u.nip ? lewatNip.get(u.nip) : null) ?? u.siaptubaId)
-      .filter((x): x is string => !!x && !x.startsWith("dev-")))];
-    await tx.notifikasiOutbox.create({
-      data: {
-        event: m.event, praRkaId: pra.id, judul: m.judul, isi: m.isi,
-        url: base ? `${base}/pra-rka/${pra.id}` : null,
-        penerima, data: { pra_rka_id: pra.id, status: ke, versi },
-        ...(penerima.length ? {} : { status: "DILEWATI", galat: `Tidak ada akun ${m.kepada.role} bertaut SIAPTUBA (${users.length} akun lokal/dev).` }),
-      },
-    });
+    await catat(tx, m, pra, ke, versi, base ? `${base}/pra-rka/${pra.id}` : null);
   }
+}
+
+/** Satu baris outbox; penerima = akun SIAPTUBA dari akun aplikasi yang cocok. */
+async function catat(tx: Tx, m: Pesan, pra: PraRingkas, status: PraRkaStatus, versi: number, url: string | null) {
+  const k = m.kepada;
+  const users = await tx.user.findMany({
+    where: {
+      role: k.role, aktif: true,
+      ...(k.skpdId ? { skpdId: k.skpdId } : {}), ...(k.bidangId ? { bidangId: k.bidangId } : {}), ...(k.userId ? { id: k.userId } : {}),
+    },
+    select: { siaptubaId: true, nip: true },
+  });
+  // akun SIAPTUBA penerima: akun lokal lewat NIP -> pegawai.siaptuba_user_id; akun SSO lama
+  // memakai siaptubaId (akun login dev "dev-…" tidak punya pasangan di SIAPTUBA)
+  const nip = users.map((u) => u.nip).filter((x): x is string => !!x);
+  const pegawai = nip.length ? await tx.pegawai.findMany({ where: { nip: { in: nip } }, select: { nip: true, siaptubaUserId: true } }) : [];
+  const lewatNip = new Map(pegawai.map((g) => [g.nip, g.siaptubaUserId]));
+  const penerima = [...new Set(users.map((u) => (u.nip ? lewatNip.get(u.nip) : null) ?? u.siaptubaId)
+    .filter((x): x is string => !!x && !x.startsWith("dev-")))];
+  await tx.notifikasiOutbox.create({
+    data: {
+      event: m.event, praRkaId: pra.id, judul: m.judul, isi: m.isi, url,
+      penerima, data: { pra_rka_id: pra.id, status, versi },
+      ...(penerima.length ? {} : { status: "DILEWATI", galat: `Tidak ada akun ${k.role} bertaut SIAPTUBA (${users.length} akun lokal/dev).` }),
+    },
+  });
+}
+
+/** Notifikasi penghapusan PRA-RKA oleh Kepala SKPD ke operator bidangnya (dicatat sebelum baris dihapus). */
+export async function antrekanNotifikasiHapus(tx: Tx, pra: PraRingkas & { status: PraRkaStatus; versi: number }, alasan: string) {
+  const m: Pesan = {
+    event: "pra_rka.dihapus", judul: "PRA-RKA dihapus Kepala SKPD",
+    isi: `${potong(namaSub(pra), 120)} dihapus Kepala ${pra.skpd.nama}: ${potong(alasan, 200)}`,
+    kepada: pra.bidangId != null ? { role: "operator_skpd", skpdId: pra.skpdId, bidangId: pra.bidangId } : { role: "operator_skpd", userId: pra.dibuatOlehId },
+  };
+  await catat(tx, m, pra, pra.status, pra.versi, null);
 }

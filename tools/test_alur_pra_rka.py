@@ -37,6 +37,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from envfile import load_env, require  # noqa: E402
 
 SUB = "2.16.01.2.02.0001"
+SUB2 = "2.16.01.2.02.0002"  # PRA-RKA kedua untuk uji hapus oleh Kepala SKPD
 SKPD_KOMINFO, SKPD_DINKES = 20, 38
 gagal = 0
 
@@ -74,14 +75,11 @@ BIDANG_UJI = "Bidang Uji (test alur)"
 PAGU_BESAR = 10 ** 13  # pagu uji yang tidak membatasi
 
 
-def pagu_uji(db, skpd, bidang):
-    """Pagu SKPD (hanya bila belum ada; pagu asli BAPPERIDA tidak diubah) & pagu bidang uji.
-    Mengembalikan True bila pagu SKPD dibuat uji ini (dihapus di akhir)."""
-    baru = db.execute("INSERT INTO pagu_skpd (tahun, skpd_id, nilai, catatan, updated_at) VALUES (2027, %s, %s, %s, now()) "
+def pagu_uji(db, skpd):
+    """Pagu SKPD uji, hanya bila belum ada (pagu asli BAPPERIDA tidak diubah).
+    Mengembalikan True bila pagu dibuat uji ini (boleh diubah uji & dihapus di akhir)."""
+    return db.execute("INSERT INTO pagu_skpd (tahun, skpd_id, nilai, catatan, updated_at) VALUES (2027, %s, %s, %s, now()) "
                       "ON CONFLICT DO NOTHING", (skpd, PAGU_BESAR, "pagu uji (test alur)")).rowcount == 1
-    db.execute("INSERT INTO pagu_bidang (tahun, bidang_id, nilai, updated_at) VALUES (2027, %s, %s, now()) "
-               "ON CONFLICT (tahun, bidang_id) DO UPDATE SET nilai = EXCLUDED.nilai", (bidang, PAGU_BESAR))
-    return baru
 
 
 def bidang_uji(db, skpd):
@@ -151,12 +149,12 @@ def main():
     base = args.url
     load_env()
     db = psycopg.connect(require("DATABASE_URL", ""), autocommit=True)
-    db.execute("DELETE FROM pra_rka WHERE sub_kegiatan_kode=%s", (SUB,))
+    db.execute("DELETE FROM pra_rka WHERE sub_kegiatan_kode IN (%s, %s) AND skpd_id IN (%s, %s)", (SUB, SUB2, SKPD_KOMINFO, SKPD_DINKES))
     nip = db.execute("SELECT nip FROM pegawai WHERE skpd_id=%s ORDER BY golongan DESC LIMIT 1", (SKPD_KOMINFO,)).fetchone()[0]
 
     b1, b2 = bidang_uji(db, SKPD_KOMINFO), bidang_uji(db, SKPD_DINKES)
-    pagu_dibuat = [s for s, b in ((SKPD_KOMINFO, b1), (SKPD_DINKES, b2)) if pagu_uji(db, s, b)]
-    db.execute("DELETE FROM pagu_bidang WHERE bidang_id=%s", (b1,))  # diisi lagi setelah uji "pagu belum dibagi"
+    pagu_dibuat = [s for s in (SKPD_KOMINFO, SKPD_DINKES) if pagu_uji(db, s)]
+    pagu_milik_uji = SKPD_KOMINFO in pagu_dibuat  # pagu Kominfo boleh diubah uji (bukan pagu asli BAPPERIDA)
     op, op2 = Sesi(base, "operator_skpd", SKPD_KOMINFO, b1), Sesi(base, "operator_skpd", SKPD_DINKES, b2)
     bap, bpk = Sesi(base, "verifikator_bapperida"), Sesi(base, "verifikator_bpkad")
 
@@ -165,9 +163,13 @@ def main():
     _, d = op2.api("GET", f"/api/master/sub-kegiatan?q={SUB}")
     cek("operator Dinkes tidak mendapat kode bidang 2.16", all(not x["kode"].startswith("2.16") for x in d["data"]))
 
-    st, d = op.api("POST", "/api/pra-rka", {"subKegiatanKode": SUB})
-    cek("buat PRA-RKA sebelum pagu bidang dibagi ditolak (422)", st == 422 and "belum dibagi" in d.get("message", ""), (st, d))
-    pagu_uji(db, SKPD_KOMINFO, b1)
+    if pagu_milik_uji:
+        db.execute("DELETE FROM pagu_skpd WHERE tahun=2027 AND skpd_id=%s", (SKPD_KOMINFO,))
+        st, d = op.api("POST", "/api/pra-rka", {"subKegiatanKode": SUB})
+        cek("buat PRA-RKA sebelum pagu SKPD ditetapkan ditolak (422)", st == 422 and "belum ditetapkan" in d.get("message", ""), (st, d))
+        pagu_uji(db, SKPD_KOMINFO)
+    else:
+        print("LEWAT uji pagu belum ditetapkan: Kominfo sudah punya pagu asli")
     st, d = op.api("POST", "/api/pra-rka", {"subKegiatanKode": SUB})
     cek("buat PRA-RKA", st == 201, d)
     pid = d["id"]
@@ -197,14 +199,6 @@ def main():
     st, _ = op.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": "ajukan"})
     cek("ajukan tanpa pra-cek ditolak (422)", st == 422)
 
-    db.execute("UPDATE pagu_bidang SET nilai=1000000 WHERE bidang_id=%s", (b1,))
-    op.api("POST", f"/api/pra-rka/{pid}/pracek")
-    d = tunggu_pracek(op, pid)
-    pg = [t for t in d["pracek"]["temuan"] if t["rule_id"] == "PAGU"]
-    cek("pra-cek: total melebihi pagu bidang -> Error PAGU (menuju rincian)",
-        pg and pg[0]["severity"] == "E" and pg[0].get("kolom") == "rincian", d["pracek"]["temuan"])
-    db.execute("UPDATE pagu_bidang SET nilai=%s WHERE bidang_id=%s", (PAGU_BESAR, b1))
-
     op.api("POST", f"/api/pra-rka/{pid}/pracek")
     d = tunggu_pracek(op, pid)
     rules = {(t["severity"], t["rule_id"]) for t in d["pracek"]["temuan"]}
@@ -214,11 +208,6 @@ def main():
     def aksi(sesi, nama, **kw):
         return sesi.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": nama, **kw})
 
-    # pagu diturunkan setelah pra-cek bersih: server tetap menolak saat ajukan
-    db.execute("UPDATE pagu_bidang SET nilai=1000000 WHERE bidang_id=%s", (b1,))
-    st, d = aksi(op, "ajukan")
-    cek("ajukan melebihi pagu bidang ditolak server (422)", st == 422 and "melebihi pagu bidang" in d.get("message", ""), (st, d))
-    db.execute("UPDATE pagu_bidang SET nilai=%s WHERE bidang_id=%s", (PAGU_BESAR, b1))
     db.execute("UPDATE users SET bidang_id=NULL WHERE role='kepala_bidang' AND bidang_id=%s", (b1,))
     st, d = aksi(op, "ajukan")
     cek("ajukan saat bidang belum punya Kepala Bidang ditolak (422)", st == 422 and "Kepala Bidang" in d.get("message", ""), (st, d))
@@ -242,8 +231,30 @@ def main():
     cek("Kepala Bidang setujui -> menunggu Kepala SKPD", st == 200 and d["status"] == "DIAJUKAN_KADIS", d)
     st, _ = aksi(kabid, "setujui", tandaTangan=TTD)
     cek("Kepala Bidang tidak dapat menyetujui tahap Kepala SKPD (403)", st == 403)
+
+    # D48: Kepala SKPD dapat mengubah isian; operator tidak saat menunggu Kepala SKPD
+    st, _ = op.api("PUT", f"/api/pra-rka/{pid}", isian)
+    cek("operator tidak dapat mengubah saat menunggu Kepala SKPD (403)", st == 403)
+    ubah = json.loads(json.dumps(isian))
+    ubah["rincian"][2]["harga"] = 7000000
+    st, d = kadis.api("PUT", f"/api/pra-rka/{pid}", ubah)
+    cek("Kepala SKPD mengubah isian saat menunggu persetujuannya", st == 200, d)
+    cek("perubahan Kepala SKPD tercatat di riwayat", db.execute(
+        "SELECT count(*) FROM pra_rka_riwayat WHERE pra_rka_id=%s AND aksi='ubah'", (pid,)).fetchone()[0] == 1)
     st, d = aksi(kadis, "setujui", tandaTangan=TTD)
-    cek("Kepala SKPD setujui -> BAPPERIDA", st == 200 and d["status"] == "DIAJUKAN_BAPPERIDA", d)
+    cek("setujui setelah diubah tanpa pra-cek ulang ditolak (422)", st == 422 and "pra-cek" in d.get("message", ""), (st, d))
+    kadis.api("POST", f"/api/pra-rka/{pid}/pracek")
+    tunggu_pracek(kadis, pid)
+    if pagu_milik_uji:
+        lain = db.execute("SELECT COALESCE(sum(total_anggaran),0) FROM pra_rka WHERE tahun=2027 AND skpd_id=%s AND id<>%s "
+                          "AND sampai_pemeriksa_at IS NOT NULL", (SKPD_KOMINFO, pid)).fetchone()[0]
+        db.execute("UPDATE pagu_skpd SET nilai=%s WHERE tahun=2027 AND skpd_id=%s", (int(lain) + 1000000, SKPD_KOMINFO))
+        st, d = aksi(kadis, "setujui", tandaTangan=TTD)
+        cek("Kepala SKPD setujui melebihi pagu SKPD ditolak (422)", st == 422 and "melebihi pagu SKPD" in d.get("message", ""), (st, d))
+        db.execute("UPDATE pagu_skpd SET nilai=%s WHERE tahun=2027 AND skpd_id=%s", (PAGU_BESAR, SKPD_KOMINFO))
+    st, d = aksi(kadis, "setujui", tandaTangan=TTD)
+    cek("Kepala SKPD setujui isian yang diubah -> BAPPERIDA, versi baru 2", st == 200 and d == {"status": "DIAJUKAN_BAPPERIDA", "versi": 2}, d)
+    isian = ubah
     cek("BAPPERIDA melihat PRA-RKA setelah diteruskan Kepala SKPD", bap.halaman(f"/pra-rka/{pid}")[0] == 200)
 
     st, _ = op.unggah(f"/api/pra-rka/{pid}/pencocokan", "sipd.pdf", b"%PDF-1.4\n%%EOF\n")
@@ -267,14 +278,16 @@ def main():
     op.api("POST", f"/api/pra-rka/{pid}/pracek")
     tunggu_pracek(op, pid)
     st, d = aksi(op, "ajukan")
-    cek("ajukan ulang revisi -> kembali ke Kepala Bidang, versi 2", st == 200 and d == {"status": "DIAJUKAN_KABID", "versi": 2}, d)
+    cek("ajukan ulang revisi -> kembali ke Kepala Bidang, versi 3", st == 200 and d == {"status": "DIAJUKAN_KABID", "versi": 3}, d)
+    st, _ = kadis.api("PUT", f"/api/pra-rka/{pid}", isian)
+    cek("Kepala SKPD tidak dapat mengubah saat di tahap Kepala Bidang (403)", st == 403)
     st, d = aksi(kabid, "kembalikan", catatan="Perjelas keluaran konsultansi sebelum diteruskan.")
     cek("Kepala Bidang kembalikan -> REVISI", st == 200 and d["status"] == "REVISI", d)
     st, d = aksi(op, "ajukan")
-    cek("ajukan lagi -> Kepala Bidang, versi 3", st == 200 and d == {"status": "DIAJUKAN_KABID", "versi": 3}, d)
+    cek("ajukan lagi -> Kepala Bidang, versi 4", st == 200 and d == {"status": "DIAJUKAN_KABID", "versi": 4}, d)
     aksi(kabid, "setujui", tandaTangan=TTD)
     st, d = aksi(kadis, "setujui", tandaTangan=TTD)
-    cek("disetujui ulang Kepala SKPD -> kembali ke BAPPERIDA (yang mengembalikan, D33)", st == 200 and d["status"] == "DIAJUKAN_BAPPERIDA", d)
+    cek("disetujui ulang Kepala SKPD tanpa perubahan -> BAPPERIDA (D33), versi tetap 4", st == 200 and d == {"status": "DIAJUKAN_BAPPERIDA", "versi": 4}, d)
 
     st, _ = aksi(bap, "setujui", catatan="Sesuai Renja 2027")
     cek("setujui tanpa tanda tangan ditolak (422)", st == 422)
@@ -292,16 +305,17 @@ def main():
 
     versi = db.execute("SELECT count(*) FROM pra_rka_versi WHERE pra_rka_id=%s", (pid,)).fetchone()[0]
     catatan = db.execute("SELECT count(*) FROM pra_rka_catatan WHERE pra_rka_id=%s", (pid,)).fetchone()[0]
-    cek("snapshot 3 versi pengajuan & 1 catatan baris tersimpan", versi == 3 and catatan == 1, (versi, catatan))
+    cek("snapshot 4 versi (3 pengajuan + 1 ubahan Kepala SKPD) & 1 catatan baris", versi == 4 and catatan == 1, (versi, catatan))
     ttd = db.execute("SELECT id, tahap, versi, jabatan, gambar_sha256, snapshot_sha256 FROM pra_rka_tanda_tangan "
                      "WHERE pra_rka_id=%s ORDER BY created_at", (pid,)).fetchall()
-    cek("6 tanda tangan: Kepala Bidang & Kepala SKPD v1, lalu Kepala Bidang, Kepala SKPD, BAPPERIDA, BPKAD v3",
-        [(t[1], t[2]) for t in ttd] == [("KEPALA_BIDANG", 1), ("KEPALA_SKPD", 1), ("KEPALA_BIDANG", 3), ("KEPALA_SKPD", 3),
-                                        ("BAPPERIDA", 3), ("BPKAD", 3)], ttd)
+    cek("6 tanda tangan: Kepala Bidang v1, Kepala SKPD v2 (isian diubah), lalu Kepala Bidang, Kepala SKPD, BAPPERIDA, BPKAD v4",
+        [(t[1], t[2]) for t in ttd] == [("KEPALA_BIDANG", 1), ("KEPALA_SKPD", 2), ("KEPALA_BIDANG", 4), ("KEPALA_SKPD", 4),
+                                        ("BAPPERIDA", 4), ("BPKAD", 4)], ttd)
     cek("tanda tangan Kepala SKPD atas nama akun Kepala SKPD", ttd and ttd[1][3] == "Kepala SKPD", ttd and ttd[1][3])
     h_png = hashlib.sha256(base64.b64decode(TTD["png"].split(",", 1)[1])).hexdigest()
     cek("SHA-256 gambar tersimpan sesuai", all(t[4] == h_png for t in ttd))
-    cek("persetujuan v3 mengikat snapshot yang sama; berbeda dari v1", len({t[5] for t in ttd[2:]}) == 1 and ttd[0][5] != ttd[2][5])
+    cek("Kepala SKPD v2 mengikat isian ubahannya (berbeda dari v1); persetujuan v4 mengikat snapshot yang sama",
+        ttd[0][5] != ttd[1][5] and len({t[5] for t in ttd[2:]}) == 1)
     st, _ = bpk.halaman(f"/api/pra-rka/{pid}/tanda-tangan/{ttd[-1][0]}")
     cek("gambar tanda tangan dapat dibuka pemeriksa", st == 200)
     st, _ = op2.halaman(f"/api/pra-rka/{pid}/tanda-tangan/{ttd[-1][0]}")
@@ -315,6 +329,22 @@ def main():
     cek("cetak RKA terbuka untuk BPKAD", bpk.halaman(f"/cetak/pra-rka/{pid}")[0] == 200)
     cek("cetak RKA milik SKPD lain: 404", op2.halaman(f"/cetak/pra-rka/{pid}")[0] == 404)
     cek("ekspor Excel PRA-RKA", bpk.halaman(f"/api/pra-rka/{pid}/ekspor")[0] == 200)
+    # D48: Kepala SKPD menghapus PRA-RKA bidang yang belum sampai pemeriksa
+    st, d = op.api("POST", "/api/pra-rka", {"subKegiatanKode": SUB2})
+    cek("buat PRA-RKA kedua (untuk uji hapus)", st == 201, d)
+    pid2 = d.get("id")
+    st, _ = op.api("DELETE", f"/api/pra-rka/{pid2}", {"alasan": "uji hapus oleh operator"})
+    cek("operator tidak dapat menghapus PRA-RKA (403)", st == 403)
+    st, _ = kadis.api("DELETE", f"/api/pra-rka/{pid2}", {"alasan": "x"})
+    cek("hapus tanpa alasan memadai ditolak (422)", st == 422)
+    st, d = kadis.api("DELETE", f"/api/pra-rka/{pid2}", {"alasan": "Sub kegiatan tidak diprioritaskan tahun 2027."})
+    cek("Kepala SKPD menghapus PRA-RKA bidang", st == 200 and not db.execute("SELECT 1 FROM pra_rka WHERE id=%s", (pid2,)).fetchone(), d)
+    cek("penghapusan tercatat di audit log & notifikasi ke operator",
+        db.execute("SELECT count(*) FROM audit_logs WHERE entity='pra_rka' AND entity_id=%s AND action='hapus'", (pid2,)).fetchone()[0] == 1
+        and db.execute("SELECT count(*) FROM notifikasi_outbox WHERE event='pra_rka.dihapus' AND data->>'pra_rka_id'=%s", (pid2,)).fetchone()[0] == 1)
+    st, _ = kadis.api("DELETE", f"/api/pra-rka/{pid}", {"alasan": "Uji hapus PRA-RKA yang sudah disetujui."})
+    cek("PRA-RKA yang sudah disetujui tidak dapat dihapus (409)", st == 409)
+
     ev = db.execute("SELECT event, status FROM notifikasi_outbox WHERE pra_rka_id=%s ORDER BY created_at", (pid,)).fetchall()
 
     def urut(seq):
@@ -383,7 +413,7 @@ def main():
     cek("PRA-RKA uji tercatat atas bidang operator",
         db.execute("SELECT bidang_id FROM pra_rka WHERE id=%s", (pid,)).fetchone()[0] == b1)
     # bersihkan: PRA-RKA uji & bidang uji (akun dev kehilangan bidangnya; login berikutnya memilih ulang)
-    db.execute("DELETE FROM pra_rka WHERE sub_kegiatan_kode=%s", (SUB,))
+    db.execute("DELETE FROM pra_rka WHERE sub_kegiatan_kode IN (%s, %s) AND skpd_id IN (%s, %s)", (SUB, SUB2, SKPD_KOMINFO, SKPD_DINKES))
     db.execute("DELETE FROM bidang WHERE nama=%s AND NOT EXISTS (SELECT 1 FROM pra_rka WHERE bidang_id=bidang.id)", (BIDANG_UJI,))
     for skpd in pagu_dibuat:  # pagu bidang uji ikut terhapus bersama bidangnya (cascade)
         db.execute("DELETE FROM pagu_skpd WHERE tahun=2027 AND skpd_id=%s AND catatan=%s", (skpd, "pagu uji (test alur)"))

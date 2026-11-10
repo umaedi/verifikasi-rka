@@ -32,12 +32,8 @@ export default async function Beranda() {
       include: { skpd: { select: { nama: true } }, bidang: { select: { nama: true } } },
     }),
   ]);
-  // pagu untuk peran SKPD: bidang (operator/kepala bidang) atau seluruh SKPD (kepala SKPD)
-  const pagu = user.skpdId && ["operator_skpd", "kepala_bidang", "kepala_skpd"].includes(user.role)
-    ? await ringkasPagu(TAHUN_PRA_RKA, user.skpdId) : null;
-  const paguSaya = pagu && (user.role === "kepala_skpd"
-    ? { label: "SKPD", nilai: pagu.paguSkpd, pakai: pagu.terpakai }
-    : (() => { const b = pagu.bidang.find((x) => x.id === user.bidangId); return b ? { label: b.nama, nilai: b.pagu, pakai: b.terpakai } : null; })());
+  // angka pagu di lingkungan SKPD hanya untuk Kepala SKPD (D48)
+  const pagu = user.role === "kepala_skpd" && user.skpdId ? await ringkasPagu(TAHUN_PRA_RKA, user.skpdId) : null;
   const n = (s: PraRkaStatus[]) => hitung.filter((h) => s.includes(h.status)).reduce((a, h) => a + h._count._all, 0);
   return (
     <>
@@ -54,16 +50,17 @@ export default async function Beranda() {
         <StatCard label="Disetujui" value={n(["DISETUJUI"])} />
         <StatCard label="Anggaran disetujui" value={rupiah(total._sum.totalAnggaran ?? 0)} />
       </div>
-      {paguSaya && (
-        <div className={`mb-6 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-lg px-5 py-3 text-sm ${paguSaya.nilai == null ? "bg-warning-soft text-warning-ink" : paguSaya.pakai > paguSaya.nilai ? "bg-danger-soft text-danger-ink" : "card"}`}>
-          {paguSaya.nilai == null ? (
-            <span>Pagu {paguSaya.label} {TAHUN_PRA_RKA} belum {user.role === "kepala_skpd" ? "ditetapkan BAPPERIDA" : "dibagi Kepala SKPD"}; PRA-RKA belum dapat disusun.</span>
+      {pagu && (
+        <div className={`mb-6 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-lg px-5 py-3 text-sm ${pagu.paguSkpd == null ? "bg-warning-soft text-warning-ink" : pagu.diteruskan > pagu.paguSkpd ? "bg-danger-soft text-danger-ink" : "card"}`}>
+          {pagu.paguSkpd == null ? (
+            <span>Pagu SKPD {TAHUN_PRA_RKA} belum ditetapkan BAPPERIDA; bidang belum dapat menyusun PRA-RKA.</span>
           ) : (
             <>
-              <span><span className="text-muted">Pagu {paguSaya.label}</span> <b className="text-heading">{rupiah(paguSaya.nilai)}</b></span>
-              <span><span className="text-muted">PRA-RKA disusun</span> <b className="text-heading">{rupiah(paguSaya.pakai)}</b></span>
-              <span><span className="text-muted">Sisa</span> <b className={paguSaya.pakai > paguSaya.nilai ? "text-danger-ink" : "text-success-ink"}>{rupiah(paguSaya.nilai - paguSaya.pakai)}</b></span>
-              {user.role === "kepala_skpd" && pagu && <Link href="/pagu-bidang" className="ml-auto text-primary hover:underline">Dibagi ke bidang {rupiah(pagu.teralokasi)} →</Link>}
+              <span><span className="text-muted">Pagu SKPD</span> <b className="text-heading">{rupiah(pagu.paguSkpd)}</b></span>
+              <span><span className="text-muted">Sudah diteruskan</span> <b className="text-heading">{rupiah(pagu.diteruskan)}</b></span>
+              <span><span className="text-muted">Dalam proses</span> <b className="text-heading">{rupiah(pagu.proses)}</b></span>
+              <span><span className="text-muted">Sisa</span> <b className={pagu.diteruskan > pagu.paguSkpd ? "text-danger-ink" : "text-success-ink"}>{rupiah(pagu.paguSkpd - pagu.diteruskan)}</b></span>
+              <Link href="/pagu-skpd" className="ml-auto text-primary hover:underline">Rincian per bidang →</Link>
             </>
           )}
         </div>
