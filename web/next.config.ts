@@ -11,6 +11,11 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   partialPrefetching: false,
   serverExternalPackages: ["exceljs"],
+  // aplikasi internal: semua respons (termasuk PDF/Excel/API) tidak boleh diindeks mesin pencari.
+  // robots.txt sengaja tidak memblokir crawl agar mesin pencari tetap dapat membaca noindex.
+  async headers() {
+    return [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }] }];
+  },
   turbopack: {
     rules: {
       "*.css": {

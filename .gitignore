@@ -1,6 +1,9 @@
 # Dokumen sumber (PDF regulasi 10–44 MB, sampel DPPA) — disimpan di luar git
 *.pdf
 *.png
+# kecuali ikon aplikasi (sama dengan portal SIAPTUBA)
+!web/src/app/icon.png
+!web/src/app/apple-icon.png
 
 # Hasil turunan: dapat dibangun ulang dari tools/ + PDF sumber
 extracted/*
