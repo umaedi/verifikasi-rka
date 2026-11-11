@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { NAMA_APLIKASI } from "@/lib/aplikasi";
 
 type Tone = "primary" | "secondary" | "success" | "warning" | "danger" | "info";
 
@@ -57,7 +58,7 @@ export function PageHeader({ title, subtitle, action, crumbs }: {
       <div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="rounded bg-primary-soft px-2 py-1 text-xs font-semibold text-primary">BPKAD Kab. Tulang Bawang</span>
-          <span className="text-xs text-muted">{crumbs ?? "Verifikasi RKA / DPA"}</span>
+          <span className="text-xs text-muted">{crumbs ?? NAMA_APLIKASI}</span>
         </div>
         <h1 className="mt-2 mb-1 text-[1.375rem] font-bold">{title}</h1>
         {subtitle && <div className="text-[0.8125rem] text-muted">{subtitle}</div>}

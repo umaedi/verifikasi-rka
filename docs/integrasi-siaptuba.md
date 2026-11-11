@@ -1,6 +1,6 @@
 # Integrasi dengan SIAPTUBA
 
-Verifikasi RKA berjalan sebagai aplikasi terpisah. SIAPTUBA hanya:
+MADUARO TUBA (repo `verifikasi-rka`, sebelumnya bernama Verifikasi RKA) berjalan sebagai aplikasi terpisah. SIAPTUBA hanya:
 
 1. menampilkan kartu modul yang membuka aplikasi ini (modul eksternal), dan
 2. menjadi penyedia login (SSO OAuth2 Passport).
@@ -13,7 +13,7 @@ Di SIAPTUBA buka **/admin/oauth-client**, buat client baru:
 
 | Isian        | Nilai                                                   |
 | ------------ | ------------------------------------------------------- |
-| Nama         | Verifikasi RKA                                          |
+| Nama         | MADUARO TUBA                                            |
 | Redirect URI | `{APP_URL}/auth/siaptuba/callback`, mis. `https://verifikasi-rka.tulangbawangkab.go.id/auth/siaptuba/callback` |
 | Jenis        | Confidential (punya client secret)                      |
 
@@ -41,9 +41,9 @@ Di SIAPTUBA buka **/admin/module**, tambahkan sub-modul di bawah modul induk **B
 
 | Kolom             | Nilai                                                   |
 | ----------------- | ------------------------------------------------------- |
-| name              | Verifikasi RKA                                          |
+| name              | MADUARO TUBA                                            |
 | slug              | `verifikasi-rka`                                        |
-| description       | Verifikasi otomatis DPPA/RKA-SKPD terhadap kodefikasi & nomenklatur Kepmendagri 050-5889/2021 + perubahannya |
+| description       | Manajemen Data keuangAn dan Rencana Organisasi Tulang Bawang: penyusunan, verifikasi & reviu PRA-RKA |
 | icon              | `bx bx-check-shield`                                    |
 | is_external       | ya                                                      |
 | url               | `{APP_URL}`                                             |

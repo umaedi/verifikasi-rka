@@ -1,5 +1,7 @@
+import { CircleCheck } from "lucide-react";
 import Image from "next/image";
 import { redirect } from "next/navigation";
+import { FUNGSI_APLIKASI, KEPANJANGAN_APLIKASI, NAMA_APLIKASI, TAGLINE_APLIKASI } from "@/lib/aplikasi";
 import { getCurrentUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { devLoginEnabled } from "@/lib/env";
@@ -57,15 +59,19 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
                 <Image src="/logo-tuba.png" alt="Logo Kabupaten Tulang Bawang" width={59} height={80} priority />
               </div>
               <div>
-                <h1 className="text-lg font-bold tracking-[0.06em] text-white uppercase">Verifikasi RKA</h1>
-                <p className="text-xs font-medium tracking-[0.18em] text-white/80 uppercase">BPKAD Kabupaten Tulang Bawang</p>
+                <h1 className="text-2xl font-extrabold tracking-[0.08em] text-white uppercase">{NAMA_APLIKASI}</h1>
+                <p className="mt-1 text-xs font-medium text-white/85">{KEPANJANGAN_APLIKASI}</p>
               </div>
             </div>
-            <h2 className="mb-4 text-center text-xl leading-snug font-bold text-white">Penyusunan &amp; Pemeriksaan PRA-RKA Terpadu</h2>
-            <p className="mt-6 text-center text-sm leading-relaxed text-white/85">
-              Susun PRA-RKA per bidang, pra-cek otomatis terhadap kodefikasi dan nomenklatur Kepmendagri 050-5889/2021
-              beserta perubahannya, lalu setujui berjenjang hingga siap diinput ke SIPD.
-            </p>
+            <h2 className="mb-6 text-center text-lg leading-snug font-bold text-white italic">&ldquo;{TAGLINE_APLIKASI}&rdquo;</h2>
+            <ul className="space-y-2 text-sm leading-snug text-white/90">
+              {FUNGSI_APLIKASI.map((f) => (
+                <li key={f} className="flex items-start gap-2">
+                  <CircleCheck size={16} className="mt-0.5 shrink-0 text-white/80" aria-hidden />
+                  <span>{f}</span>
+                </li>
+              ))}
+            </ul>
           </div>
 
           <div className="relative z-10 mt-8 border-t border-white/20 pt-6 text-center text-xs font-medium text-white/80">
@@ -76,7 +82,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
         <section className="flex min-w-0 flex-col justify-center p-8 md:basis-1/2 md:p-12">
           <div className="mb-8">
             <h3 className="mb-2 text-2xl font-bold text-heading">Selamat Datang</h3>
-            <p className="text-sm text-muted">Masuk dengan NIP dan kata sandi akun Anda.</p>
+            <p className="text-sm text-muted">Masuk ke {NAMA_APLIKASI} dengan NIP dan kata sandi akun Anda.</p>
           </div>
           {typeof error === "string" && (
             <div className="mb-5 rounded-[10px] bg-danger-soft px-4 py-3 text-sm text-danger-ink" role="alert">{error}</div>

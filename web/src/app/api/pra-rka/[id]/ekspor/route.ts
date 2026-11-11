@@ -5,6 +5,7 @@ import { audit } from "@/lib/auth";
 import { dataCetak, hierarkiDari, waktuPelaksanaan } from "@/lib/cetakPraRka";
 import { bisaLihat } from "@/lib/praRka";
 import { muatPraRka } from "@/lib/praRkaData";
+import { NAMA_APLIKASI } from "@/lib/aplikasi";
 
 // Kolom mengikuti cetakan RKA-Belanja SKPD: A Kode Rekening | B Uraian |
 // C Koefisien | D Satuan | E Harga | F PPN | G Jumlah. Item memakai rumus
@@ -24,7 +25,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/pra-rka/[id]/ek
   const c = await dataCetak(d);
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Verifikasi RKA";
+  wb.creator = NAMA_APLIKASI;
   const ws = wb.addWorksheet("PRA-RKA", { pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
   ws.columns = [{ width: 20 }, { width: 52 }, { width: 18 }, { width: 14 }, { width: 16 }, { width: 7 }, { width: 18 }];
   const tulis = (vals: (string | number | null)[], opsi: { bold?: boolean; merge?: [number, number]; center?: boolean } = {}) => {
@@ -117,7 +118,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/pra-rka/[id]/ek
     tulis([p.tahap, p.ttd?.nama ?? "-", p.ttd?.nip ?? "-", null, p.ttd?.jabatan ?? "-", null, p.ttd ? p.ttd.createdAt.toISOString() : "-"]);
   }
   ws.addRow([]);
-  tulis([`Dicetak dari aplikasi Verifikasi RKA (PRA-RKA, bukan cetakan SIPD) · versi ${d.versi}${c.snapshotSha256 ? ` · SHA-256 isian ${c.snapshotSha256}` : ""}`], { merge: [1, 7] });
+  tulis([`Dicetak dari aplikasi ${NAMA_APLIKASI} (PRA-RKA, bukan cetakan SIPD) · versi ${d.versi}${c.snapshotSha256 ? ` · SHA-256 isian ${c.snapshotSha256}` : ""}`], { merge: [1, 7] });
 
   const buf = await wb.xlsx.writeBuffer();
   await audit(auth.user.id, "ekspor", "pra_rka", id, { versi: d.versi });

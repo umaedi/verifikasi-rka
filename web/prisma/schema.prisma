@@ -1,4 +1,4 @@
-// Skema database aplikasi Verifikasi RKA (PRD §8).
+// Skema database aplikasi MADUARO TUBA (repo verifikasi-rka; PRD §8).
 //
 // Tabel master_* dan *_history diisi oleh tools/import_master_pg.py dari artefak
 // pipeline (data/master/*.sqlite) dan dibaca worker Python. Nama tabel & kolomnya

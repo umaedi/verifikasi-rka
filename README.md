@@ -1,4 +1,18 @@
-# Verifikasi RKA
+# MADUARO TUBA
+
+**Manajemen Data keuangAn dan Rencana Organisasi Tulang Bawang** —
+*Merajut Usulan, Menyelaraskan Anggaran, Membangun Tulang Bawang*
+
+Fungsi utama:
+
+1. Penginputan usulan PRA-RKA seluruh OPD.
+2. Penyesuaian usulan dengan pagu indikatif.
+3. Sinkronisasi program, kegiatan, dan subkegiatan.
+4. Verifikasi dan reviu usulan anggaran.
+5. Pengendalian konsistensi perencanaan dan penganggaran.
+6. Penyediaan data sebagai bahan penyusunan RKA.
+
+Nama teknis (repo, domain, slug integrasi SIAPTUBA, container) tetap `verifikasi-rka`.
 
 Verifikasi DPPA/RKA-SKPD terhadap master Kepmendagri 050-5889/2021 beserta
 Perubahan I–IV. Spesifikasi lengkap ada di [PRD.md](PRD.md). Aplikasi berdiri

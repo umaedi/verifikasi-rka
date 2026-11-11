@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { BookOpenCheck, Building2, PanelLeftClose, PanelLeftOpen, Wallet, ClipboardList, Database, FilePlus2, FileSearch, FileUp, KeyRound, LayoutDashboard, LogOut, Users } from "lucide-react";
 import type { Role } from "@/generated/prisma/enums";
+import { NAMA_APLIKASI } from "@/lib/aplikasi";
 
 type Item = { href: string; label: string; icon: typeof LayoutDashboard; peran: readonly Role[] };
 type Grup = { header: string; items: Item[] };
@@ -90,7 +91,7 @@ export function Sidebar({ role, pengguna, ciut, onToggle }: {
         <Image src="/logo-tuba.png" alt="Logo Tulang Bawang" width={25} height={34} priority />
         {!ciut && (
           <span className="flex flex-col">
-            <span className="text-[1.05rem] leading-tight font-bold tracking-tight text-heading">VERIFIKASI RKA</span>
+            <span className="text-[1.05rem] leading-tight font-bold tracking-tight text-heading">{NAMA_APLIKASI}</span>
             <span className="text-[0.68rem] tracking-wide text-muted">BPKAD Kab. Tulang Bawang</span>
           </span>
         )}

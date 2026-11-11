@@ -7,6 +7,7 @@ import { angka, dataCetak, hierarkiDari, rp, waktuPelaksanaan } from "@/lib/ceta
 import { tanggal, waktu } from "@/lib/format";
 import { bisaLihat, STATUS_PRA_RKA } from "@/lib/praRka";
 import { muatPraRka } from "@/lib/praRkaData";
+import { NAMA_APLIKASI } from "@/lib/aplikasi";
 
 export const metadata = { title: "Cetak PRA-RKA" };
 
@@ -198,7 +199,7 @@ export default async function CetakPraRka({ params }: PageProps<"/cetak/pra-rka/
         </table>
 
         <p style={{ fontSize: "6pt", color: "#555" }}>
-          Verifikasi RKA: dicetak pada {waktu(new Date())} | PRA-RKA TA {d.tahun} versi {d.versi} | {disetujui ? "Disetujui BPKAD" : "DRAF"}
+          {NAMA_APLIKASI}: dicetak pada {waktu(new Date())} | PRA-RKA TA {d.tahun} versi {d.versi} | {disetujui ? "Disetujui BPKAD" : "DRAF"}
           {c.snapshotSha256 && <> | SHA-256 isian {c.snapshotSha256.slice(0, 16)}</>} | bukan cetakan SIPD
         </p>
       </div>

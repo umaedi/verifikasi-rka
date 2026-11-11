@@ -6,6 +6,7 @@ import { audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { SEVERITY_LABEL, STATUS_TEMUAN, tanggal } from "@/lib/format";
 import { RULE_BY_ID } from "@/lib/rules";
+import { NAMA_APLIKASI } from "@/lib/aplikasi";
 
 const HEADER_FILL = { type: "pattern", pattern: "solid", fgColor: { argb: "FF16A085" } } as const;
 
@@ -24,7 +25,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/dokumen/[id]/ek
   if (doc.skor === null) return NextResponse.json({ message: "Dokumen belum selesai diverifikasi." }, { status: 409 });
 
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Verifikasi RKA";
+  wb.creator = NAMA_APLIKASI;
 
   const ring = wb.addWorksheet("Ringkasan");
   ring.columns = [{ width: 30 }, { width: 90 }];
