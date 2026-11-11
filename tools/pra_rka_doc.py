@@ -44,6 +44,72 @@ def _angka(v):
     return f"{v:,.2f}".rstrip("0").rstrip(".").replace(",", "_").replace(".", ",").replace("_", ".")
 
 
+def cek_penandaan(conn, p, rinci):
+    """Rule PND: sumber dana pajak daerah yang ditandai (Opsen PKB, PAT, PBJT-TL, Pajak Rokok, Bagi Hasil
+    Pajak Rokok) hanya boleh mendanai sub kegiatan di daftar penandaannya (master_penandaan). Untuk penandaan
+    yang juga memuat rekening belanja (iuran JKN), rincian di rekening tersebut juga sah. Arahnya satu:
+    sub kegiatan di daftar tetap boleh didanai sumber lain."""
+    def penandaan_dari(kode):
+        if not kode:
+            return None
+        return conn.execute("SELECT penandaan FROM master_penandaan WHERE jenis = 'sumber_dana' AND "
+                            "(kode = %s OR %s LIKE kode || '.%%') ORDER BY length(kode) DESC LIMIT 1",
+                            (kode, kode)).fetchone()
+
+    def daftar(nama, jenis):
+        return {r["kode"] for r in conn.execute("SELECT kode FROM master_penandaan WHERE penandaan = %s AND jenis = %s",
+                                                (nama, jenis)).fetchall()}
+
+    out, cache = [], {}
+
+    def info(nama):
+        if nama not in cache:
+            sub, rek = daftar(nama, "sub_kegiatan"), daftar(nama, "rekening")
+            kab = sum(1 for k in sub if k.split(".")[3] == "2")
+            cache[nama] = (sub, rek, kab)
+        return cache[nama]
+
+    def temuan(pesan, baris, ref, nama):
+        out.append({"rule_id": "PND", "severity": "E", "pesan": pesan, "halaman": "", "baris": baris, "ref": ref,
+                    "kode": p["sub_kegiatan_kode"], "diharapkan": "", "aktual": "",
+                    "rujukan": f"Pedoman Penyusunan APBD TA 2027: Penandaan Penggunaan Hasil Penerimaan Pajak Daerah ({nama})",
+                    "master_provisional": False, "status": "OPEN"})
+
+    def alasan(nama):
+        sub, rek, kab = info(nama)
+        if not kab:
+            s = f"{nama} ditandai hanya untuk sub kegiatan kewenangan provinsi/otsus; kabupaten memakai sumber dana bagi hasilnya."
+        else:
+            s = f"{nama} ditandai hanya untuk {kab} sub kegiatan kabupaten/kota tertentu"
+            s += " atau rincian di rekening iuran JKN." if rek else "."
+        return s
+
+    sk = p["sub_kegiatan_kode"]
+    rpt = penandaan_dari(p["sumber_dana_kode"])
+    if rpt:
+        nama = rpt["penandaan"]
+        sub, rek, _ = info(nama)
+        if sk not in sub:
+            # rincian yang memakai sumber dana PRA-RKA (tanpa sumber dana sendiri)
+            ikut = [r for r in rinci if not r["sumber_dana_kode"]]
+            salah = [r for r in ikut if r["rekening_kode"] not in rek]
+            if not rek or not ikut:
+                temuan(f"Sumber dana {nama} tidak boleh mendanai sub kegiatan ini. {alasan(nama)}",
+                       "Sumber Pendanaan", "sumberDana", nama)
+            else:
+                for r in salah:
+                    temuan(f"Rekening {r['rekening_kode']} tidak boleh didanai {nama} pada sub kegiatan ini. {alasan(nama)}",
+                           r["uraian"], f"rincian:{r['id']}", nama)
+    for r in rinci:
+        rr = penandaan_dari(r["sumber_dana_kode"])
+        if rr:
+            sub, rek, _ = info(rr["penandaan"])
+            if sk not in sub and r["rekening_kode"] not in rek:
+                temuan(f"Sumber dana rincian {rr['penandaan']} tidak boleh mendanai sub kegiatan ini. {alasan(rr['penandaan'])}",
+                       r["uraian"], f"rincian:{r['id']}", rr["penandaan"])
+    return out
+
+
 def bentuk_doc(conn, pra_id, kamus=None):
     """conn: psycopg (dict_row). Mengembalikan (doc, temuan_kelengkapan).
     kamus (data/rules/kamus.json) mengaktifkan cek salah ketik isian & batas kapitalisasi."""
@@ -137,6 +203,8 @@ def bentuk_doc(conn, pra_id, kamus=None):
     # operator, jadi tanpa angka; batas total ditegakkan saat Kepala SKPD menyetujui (web/src/lib/pagu.ts)
     if conn.execute("SELECT 1 FROM pagu_skpd WHERE tahun=%s AND skpd_id=%s", (p["tahun"], p["skpd_id"])).fetchone() is None:
         tambah("E", "Pagu SKPD belum ditetapkan BAPPERIDA.", "Pagu", "rincian", "PAGU")
+
+    klp += cek_penandaan(conn, p, rinci)
 
     if kamus:
         # salah ketik pada isian teks yang diketik SKPD (indikator keluaran dari master tidak diperiksa)

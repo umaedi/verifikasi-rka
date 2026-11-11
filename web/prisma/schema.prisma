@@ -184,6 +184,23 @@ model MasterSumberPendanaan {
   @@map("master_sumber_pendanaan")
 }
 
+// Penandaan penggunaan hasil penerimaan pajak daerah untuk kegiatan yang telah ditentukan (Pedoman APBD 2027):
+// sumber dana yang ditandai hanya boleh mendanai sub kegiatan (dan untuk Pajak Rokok: rekening iuran JKN) di daftarnya.
+// Diisi tools/impor_penandaan.py dari PDF lampiran.
+model MasterPenandaan {
+  id          Int    @id @default(autoincrement())
+  penandaan   String // mis. "Opsen Pajak Kendaraan Bermotor (PKB)"
+  jenis       String // sumber_dana | sub_kegiatan | rekening
+  kode        String // format master SIPD
+  kodeDokumen String @default("") @map("kode_dokumen") // kode seperti tertulis di PDF
+  keterangan  String @default("") // TETAP / GANTI KODE / induk ...
+  dokumen     String @default("")
+
+  @@unique([penandaan, jenis, kode])
+  @@index([jenis, kode])
+  @@map("master_penandaan")
+}
+
 model MasterRekening {
   kode                 String @id
   level                String

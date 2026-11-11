@@ -59,6 +59,7 @@ cd web && npm install && ln -sf ../.env .env
 npx prisma migrate deploy && npx prisma generate && cd ..
 .venv/bin/python tools/import_master_pg.py        # butuh data/master/*.sqlite (lihat Pipeline master)
 .venv/bin/python tools/impor_skpd_sipd.py "data/excel/SKPD SIPD.xlsx" --tulis  # SKPD sesuai daftar SIPD
+.venv/bin/python tools/impor_penandaan.py --tulis   # penandaan sumber dana pajak daerah (PDF di docs/)
 
 .venv/bin/python worker/worker.py                  # terminal 1
 cd web && npm run dev                              # terminal 2 → http://localhost:3000
