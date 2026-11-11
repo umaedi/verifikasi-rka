@@ -1,7 +1,9 @@
 /** Identitas aplikasi (nama tampilan). Nama teknis (repo, domain, slug integrasi SIAPTUBA) tetap verifikasi-rka. */
 export const NAMA_APLIKASI = "MADUARO TUBA";
-export const KEPANJANGAN_APLIKASI = "Manajemen Data keuangAn dan Rencana Organisasi Tulang Bawang";
-export const TAGLINE_APLIKASI = "Merajut Usulan, Menyelaraskan Anggaran, Membangun Tulang Bawang";
+export const KEPANJANGAN_APLIKASI =
+  "Manajemen Data keuangan dan Rencana Organisasi Tulang Bawang";
+export const TAGLINE_APLIKASI =
+  "Merajut Usulan, Menyelaraskan Anggaran, Membangun Tulang Bawang";
 export const FUNGSI_APLIKASI = [
   "Penginputan usulan PRA-RKA seluruh OPD",
   "Penyesuaian usulan dengan pagu indikatif",

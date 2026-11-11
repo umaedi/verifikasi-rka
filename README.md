@@ -1,7 +1,7 @@
 # MADUARO TUBA
 
-**Manajemen Data keuangAn dan Rencana Organisasi Tulang Bawang** —
-*Merajut Usulan, Menyelaraskan Anggaran, Membangun Tulang Bawang*
+**Manajemen Data keuangan dan Rencana Organisasi Tulang Bawang** —
+_Merajut Usulan, Menyelaraskan Anggaran, Membangun Tulang Bawang_
 
 Fungsi utama:
 

@@ -2,7 +2,7 @@
 
 | Field               | Nilai                                                                                                                                                                    |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Nama produk         | **MADUARO TUBA** — Manajemen Data keuangAn dan Rencana Organisasi Tulang Bawang; tagline *Merajut Usulan, Menyelaraskan Anggaran, Membangun Tulang Bawang* (nama teknis tetap `verifikasi-rka`) |
+| Nama produk         | **MADUARO TUBA** — Manajemen Data keuangan dan Rencana Organisasi Tulang Bawang; tagline *Merajut Usulan, Menyelaraskan Anggaran, Membangun Tulang Bawang* (nama teknis tetap `verifikasi-rka`) |
 | Versi dokumen       | 0.5 (draft, alur PRA-RKA sampai pencocokan SIPD)                                                                                                                         |
 | Tanggal             | 9 November 2026                                                                                                                                                          |
 | Status              | **Draft — menunggu review**                                                                                                                                              |
