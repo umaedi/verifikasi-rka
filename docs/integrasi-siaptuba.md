@@ -14,13 +14,13 @@ Di SIAPTUBA buka **/admin/oauth-client**, buat client baru:
 | Isian        | Nilai                                                   |
 | ------------ | ------------------------------------------------------- |
 | Nama         | MADUARO TUBA                                            |
-| Redirect URI | `{APP_URL}/auth/siaptuba/callback`, mis. `https://verifikasi-rka.tulangbawangkab.go.id/auth/siaptuba/callback` |
+| Redirect URI | `{APP_URL}/auth/siaptuba/callback`, mis. `https://maduaro.tulangbawangkab.go.id/auth/siaptuba/callback` |
 | Jenis        | Confidential (punya client secret)                      |
 
 Salin Client ID dan Client Secret ke `.env` aplikasi ini:
 
 ```env
-APP_URL=https://verifikasi-rka.tulangbawangkab.go.id
+APP_URL=https://maduaro.tulangbawangkab.go.id
 SIAPTUBA_BASE_URL=https://siaptuba.tulangbawangkab.go.id
 SIAPTUBA_CLIENT_ID=...
 SIAPTUBA_CLIENT_SECRET=...
