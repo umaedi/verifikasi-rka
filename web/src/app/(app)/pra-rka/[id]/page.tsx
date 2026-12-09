@@ -12,6 +12,7 @@ import { PERAN_LABEL } from "@/lib/peran";
 import { bisaEdit, bisaHapus, bisaLihat, bisaPeriksa, milikOperator, STATUS_PRA_RKA, TAHAP } from "@/lib/praRka";
 import { muatPraRka } from "@/lib/praRkaData";
 import { infoPagu } from "@/lib/pagu";
+import { saranAiAktif } from "@/lib/saranAi";
 import { identitasPemeriksa } from "@/lib/tandaTangan";
 
 export const metadata = { title: "PRA-RKA" };
@@ -62,6 +63,7 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
         bisaEdit={bisaEdit(user, ref)}
         bisaAjukan={user.role === "operator_skpd"}
         bisaHapus={bisaHapus(user, ref)}
+        saranAi={saranAiAktif()}
         bisaPeriksa={periksa}
         tahap={TAHAP[data.status]?.label ?? null}
         catatan={catatan.map((c) => ({ id: c.id, target: c.target, isi: c.isi, tahap: c.tahap, versi: c.versi }))}

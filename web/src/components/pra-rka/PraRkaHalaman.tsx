@@ -42,8 +42,9 @@ function RingkasPagu({ pagu, total }: { pagu: InfoPagu; total: number }) {
   );
 }
 
-export function PraRkaHalaman({ data, bisaEdit, bisaAjukan, bisaHapus, bisaPeriksa, tahap, catatan, penandaPemeriksa, pagu }: {
+export function PraRkaHalaman({ data, bisaEdit, bisaAjukan, bisaHapus, bisaPeriksa, tahap, catatan, penandaPemeriksa, pagu, saranAi = false }: {
   data: PraRkaView;
+  saranAi?: boolean; // tombol Saran AI pada kolom teks (D51)
   bisaEdit: boolean;
   bisaAjukan: boolean; // operator bidang; Kepala SKPD dapat mengubah tetapi tidak mengajukan
   bisaHapus: boolean; // Kepala SKPD, selama PRA-RKA masih di lingkungan SKPD (D48)
@@ -139,7 +140,7 @@ export function PraRkaHalaman({ data, bisaEdit, bisaAjukan, bisaHapus, bisaPerik
     <div className="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_380px]">
       <div className="order-2 min-w-0 2xl:order-1">
         <PraRkaForm data={data} isian={isian} setIsian={setIsian} bisaEdit={bisaEdit} bisaPeriksa={bisaPeriksa}
-          catatan={catatan} catatanBaru={catatanBaru} setCatatanBaru={setCatatanBaru} />
+          catatan={catatan} catatanBaru={catatanBaru} setCatatanBaru={setCatatanBaru} saranAi={saranAi} />
       </div>
 
       <aside className="order-1 grid gap-6 lg:grid-cols-2 2xl:order-2 2xl:sticky 2xl:top-6 2xl:block 2xl:space-y-6 2xl:self-start">

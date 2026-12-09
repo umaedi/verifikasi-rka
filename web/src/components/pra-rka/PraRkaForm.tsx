@@ -9,6 +9,7 @@ import { labelTahap } from "@/lib/tahap";
 import type { RekeningPilihan } from "@/app/api/master/rekening/route";
 import type { PraRkaView } from "@/lib/praRkaData";
 import { RekeningGrup, RekeningKeterangan } from "./RekeningKeterangan";
+import { PanelSaran, type SaranIndikator, type SaranRincian, type SaranTeks, TombolSaran, useSaranAi } from "./SaranAi";
 
 export type Baris = {
   id?: string;
@@ -112,7 +113,91 @@ function KotakCatatan({ target, catatanBaru, setCatatanBaru }: { target: string;
   );
 }
 
-export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, catatan, catatanBaru, setCatatanBaru }: {
+/** Konteks isian untuk saran AI: hanya teks & kode, tanpa harga/alokasi (D51). */
+function konteksSaran(isian: Isian, kecuali?: string) {
+  return {
+    isian: {
+      sumberDanaKode: isian.sumberDana?.kode, lokasi: isian.lokasi, waktuMulai: isian.waktuMulai, waktuSelesai: isian.waktuSelesai,
+      kelompokSasaran: isian.kelompokSasaran, capaianTolokUkur: isian.capaianTolokUkur, capaianTarget: isian.capaianTarget,
+      keluaranTarget: isian.keluaranTarget, hasilTolokUkur: isian.hasilTolokUkur, hasilTarget: isian.hasilTarget, keterangan: isian.keterangan,
+    },
+    rincian: isian.rincian.filter((b) => b.kunci !== kecuali).map((b) => ({ rekeningKode: b.rekeningKode, kelompok: b.kelompok, uraian: b.uraian })),
+  };
+}
+
+/** Kolom teks dengan label dan tombol Saran AI; saran dipilih dari panel di bawah input. */
+function KolomTeks({ praId, kolom, label, ai, isian, terapkan, children }: {
+  praId: string; kolom: string; label: React.ReactNode; ai: boolean; isian: Isian;
+  terapkan: (teks: string) => void; children: React.ReactNode;
+}) {
+  const s = useSaranAi<SaranTeks>(praId, kolom, () => konteksSaran(isian));
+  return (
+    <>
+      <div className="flex items-end justify-between gap-2">
+        <label className="label">{label}</label>
+        {ai && <span className="mb-1.5"><TombolSaran sibuk={s.sibuk} onClick={s.minta} /></span>}
+      </div>
+      {children}
+      <PanelSaran saran={s.saran} galat={s.galat} tutup={s.tutup} pilih={(x) => terapkan(x.teks)} tampil={(x) => x.teks} />
+    </>
+  );
+}
+
+/** Baris capaian program / hasil: tolok ukur dan target diusulkan berpasangan. */
+function BarisIndikator({ praId, kolom, judul, ai, isian, ro, tolokUkur, target, setTolokUkur, setTarget, contohTarget }: {
+  praId: string; kolom: "capaian" | "hasil"; judul: string; ai: boolean; isian: Isian; ro: boolean;
+  tolokUkur: string; target: string; setTolokUkur: (v: string) => void; setTarget: (v: string) => void; contohTarget: string;
+}) {
+  const s = useSaranAi<SaranIndikator>(praId, kolom, () => konteksSaran(isian));
+  const k = kolom === "capaian" ? "capaian" : "hasil";
+  return (
+    <tr>
+      <td className="font-semibold text-heading">
+        <div className="flex flex-col items-start gap-1.5">{judul}{ai && <TombolSaran sibuk={s.sibuk} onClick={s.minta} />}</div>
+      </td>
+      <td data-kolom={`${k}TolokUkur`}>
+        <input className="input" disabled={ro} value={tolokUkur} onChange={(e) => setTolokUkur(e.target.value)} placeholder="Input manual (Renstra/Renja)" />
+        <PanelSaran saran={s.saran} galat={s.galat} tutup={s.tutup} pilih={(x) => { setTolokUkur(x.tolokUkur); setTarget(x.target); }}
+          tampil={(x) => <><span className="text-heading">{x.tolokUkur}</span> <span className="ml-1 whitespace-nowrap rounded bg-page px-1.5 font-semibold">{x.target}</span></>} />
+      </td>
+      <td data-kolom={`${k}Target`}><input className="input" disabled={ro} value={target} onChange={(e) => setTarget(e.target.value)} placeholder={contohTarget} /></td>
+    </tr>
+  );
+}
+
+/** Pembungkus isian teks satu baris rincian: tombol saran di kanan, panel di bawah. */
+function SaranBaris({ praId, ai, isian, b, ubahBaris, children }: {
+  praId: string; ai: boolean; isian: Isian; b: Baris; ubahBaris: (kunci: string, f: (b: Baris) => Baris) => void; children: React.ReactNode;
+}) {
+  const s = useSaranAi<SaranRincian>(praId, "rincian", () => ({
+    ...konteksSaran(isian, b.kunci),
+    baris: { rekeningKode: b.rekeningKode, kelompok: b.kelompok, uraian: b.uraian, spesifikasi: b.spesifikasi, satuan: b.koefisien.map((f) => f.satuan) },
+  }));
+  if (!ai) return <div className="space-y-1.5">{children}</div>;
+  return (
+    <>
+      <div className="flex items-start gap-1.5">
+        <div className="min-w-0 flex-1 space-y-1.5">{children}</div>
+        <TombolSaran kecil sibuk={s.sibuk} onClick={s.minta} />
+      </div>
+      <PanelSaran saran={s.saran} galat={s.galat} tutup={s.tutup}
+        pilih={(x) => ubahBaris(b.kunci, (y) => ({
+          ...y, kelompok: x.kelompok || y.kelompok, uraian: x.uraian, spesifikasi: x.spesifikasi,
+          koefisien: x.satuan.map((sat, i) => ({ volume: y.koefisien[i]?.volume ?? 1, satuan: sat })),
+        }))}
+        tampil={(x) => (
+          <span className="block">
+            {x.kelompok && <span className="text-muted">[{x.kelompok}] </span>}<span className="font-semibold text-heading">{x.uraian}</span>
+            {x.spesifikasi && <span className="block text-muted">{x.spesifikasi}</span>}
+            <span className="block text-primary">Satuan: {x.satuan.join(" × ")}</span>
+          </span>
+        )} />
+    </>
+  );
+}
+
+export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, catatan, catatanBaru, setCatatanBaru, saranAi = false }: {
+  saranAi?: boolean;
   data: PraRkaView;
   isian: Isian;
   setIsian: (f: (i: Isian) => Isian) => void;
@@ -123,6 +208,7 @@ export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, catat
   setCatatanBaru: (f: (c: Record<string, string>) => Record<string, string>) => void;
 }) {
   const ro = !bisaEdit;
+  const ai = saranAi && !ro;
   const set = <K extends keyof Isian>(k: K, v: Isian[K]) => setIsian((i) => ({ ...i, [k]: v }));
   const catatanDi = (t: string) => catatan.filter((c) => c.target === t);
   const total = totalIsian(isian);
@@ -182,9 +268,11 @@ export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, catat
               disabled={ro} onSelect={(s) => set("sumberDana", { kode: s.kode, uraian: s.uraian })} />
           </div>
           <div data-kolom="lokasi">
-            <label className="label">Lokasi <span className="normal-case text-muted">(input manual)</span></label>
-            <input className="input" disabled={ro} value={isian.lokasi} onChange={(e) => set("lokasi", e.target.value)}
-              placeholder="mis. Kab. Tulang Bawang, Semua Kecamatan, Semua Kelurahan" />
+            <KolomTeks praId={data.id} kolom="lokasi" ai={ai} isian={isian} terapkan={(v) => set("lokasi", v)}
+              label={<>Lokasi <span className="normal-case text-muted">(input manual)</span></>}>
+              <input className="input" disabled={ro} value={isian.lokasi} onChange={(e) => set("lokasi", e.target.value)}
+                placeholder="mis. Kab. Tulang Bawang, Semua Kecamatan, Semua Kelurahan" />
+            </KolomTeks>
           </div>
           <div data-kolom="waktu">
             <label className="label">Waktu pelaksanaan</label>
@@ -199,8 +287,10 @@ export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, catat
             </div>
           </div>
           <div data-kolom="kelompokSasaran">
-            <label className="label">Kelompok sasaran <span className="normal-case text-muted">(input manual)</span></label>
-            <input className="input" disabled={ro} value={isian.kelompokSasaran} onChange={(e) => set("kelompokSasaran", e.target.value)} />
+            <KolomTeks praId={data.id} kolom="kelompokSasaran" ai={ai} isian={isian} terapkan={(v) => set("kelompokSasaran", v)}
+              label={<>Kelompok sasaran <span className="normal-case text-muted">(input manual)</span></>}>
+              <input className="input" disabled={ro} value={isian.kelompokSasaran} onChange={(e) => set("kelompokSasaran", e.target.value)} />
+            </KolomTeks>
           </div>
           <div data-kolom="alokasiSebelum">
             <label className="label">Alokasi {data.tahun - 1} <span className="normal-case text-muted">(input manual)</span></label>
@@ -222,11 +312,9 @@ export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, catat
         <table className="tbl">
           <thead><tr><th className="w-40">Indikator</th><th>Tolok ukur kinerja</th><th className="w-64">Target kinerja</th></tr></thead>
           <tbody>
-            <tr>
-              <td className="font-semibold text-heading">Capaian program</td>
-              <td data-kolom="capaianTolokUkur"><input className="input" disabled={ro} value={isian.capaianTolokUkur} onChange={(e) => set("capaianTolokUkur", e.target.value)} placeholder="Input manual (Renstra/Renja)" /></td>
-              <td data-kolom="capaianTarget"><input className="input" disabled={ro} value={isian.capaianTarget} onChange={(e) => set("capaianTarget", e.target.value)} placeholder="mis. 100 Persen" /></td>
-            </tr>
+            <BarisIndikator praId={data.id} kolom="capaian" judul="Capaian program" ai={ai} isian={isian} ro={ro} contohTarget="mis. 100 Persen"
+              tolokUkur={isian.capaianTolokUkur} target={isian.capaianTarget}
+              setTolokUkur={(v) => set("capaianTolokUkur", v)} setTarget={(v) => set("capaianTarget", v)} />
             <tr>
               <td className="font-semibold text-heading">Masukan</td>
               <td className="text-muted">Dana yang dibutuhkan</td>
@@ -242,11 +330,9 @@ export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, catat
                 </div>
               </td>
             </tr>
-            <tr>
-              <td className="font-semibold text-heading">Hasil</td>
-              <td data-kolom="hasilTolokUkur"><input className="input" disabled={ro} value={isian.hasilTolokUkur} onChange={(e) => set("hasilTolokUkur", e.target.value)} placeholder="Input manual (Renstra/Renja)" /></td>
-              <td data-kolom="hasilTarget"><input className="input" disabled={ro} value={isian.hasilTarget} onChange={(e) => set("hasilTarget", e.target.value)} placeholder="mis. 90 Persen" /></td>
-            </tr>
+            <BarisIndikator praId={data.id} kolom="hasil" judul="Hasil" ai={ai} isian={isian} ro={ro} contohTarget="mis. 90 Persen"
+              tolokUkur={isian.hasilTolokUkur} target={isian.hasilTarget}
+              setTolokUkur={(v) => set("hasilTolokUkur", v)} setTarget={(v) => set("hasilTarget", v)} />
           </tbody>
         </table>
         <p className="mt-2 text-xs text-muted">Tolok ukur & satuan keluaran dikunci sesuai Kepmendagri; capaian program dan hasil diinput manual sampai data Renstra/Renja tersedia.</p>
@@ -274,7 +360,7 @@ export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, catat
               </thead>
               <tbody>
                 {grup.map((g) => (
-                  <RekeningBlok key={g.kode} g={g} ro={ro} bisaPeriksa={bisaPeriksa} catatanDi={catatanDi}
+                  <RekeningBlok key={g.kode} g={g} ro={ro} praId={data.id} ai={ai} isian={isian} bisaPeriksa={bisaPeriksa} catatanDi={catatanDi}
                     catatanBaru={catatanBaru} setCatatanBaru={setCatatanBaru}
                     ubahBaris={ubahBaris} hapusBaris={hapusBaris} tambahBaris={tambahBaris} />
                 ))}
@@ -293,7 +379,10 @@ export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, catat
       </section>
 
       <Bagian judul="Keterangan" target="umum" {...cat}>
-        <textarea data-kolom="keterangan" className="input" rows={3} disabled={ro} value={isian.keterangan} onChange={(e) => set("keterangan", e.target.value)} />
+        <KolomTeks praId={data.id} kolom="keterangan" ai={ai} isian={isian} terapkan={(v) => set("keterangan", v)}
+          label={<span className="normal-case text-muted">Catatan untuk pemeriksa (opsional)</span>}>
+          <textarea data-kolom="keterangan" className="input" rows={3} disabled={ro} value={isian.keterangan} onChange={(e) => set("keterangan", e.target.value)} />
+        </KolomTeks>
       </Bagian>
     </>
   );
@@ -327,9 +416,12 @@ function Bagian({ judul, target, children, bisaPeriksa, catatanBaru, setCatatanB
   );
 }
 
-function RekeningBlok({ g, ro, bisaPeriksa, catatanDi, catatanBaru, setCatatanBaru, ubahBaris, hapusBaris, tambahBaris }: {
+function RekeningBlok({ g, ro, praId, ai, isian, bisaPeriksa, catatanDi, catatanBaru, setCatatanBaru, ubahBaris, hapusBaris, tambahBaris }: {
   g: { kode: string; uraian: string; baris: Baris[] };
   ro: boolean;
+  praId: string;
+  ai: boolean;
+  isian: Isian;
   bisaPeriksa: boolean;
   catatanDi: (t: string) => Catatan[];
   catatanBaru: Record<string, string>;
@@ -361,7 +453,7 @@ function RekeningBlok({ g, ro, bisaPeriksa, catatanDi, catatanBaru, setCatatanBa
         return (
           <tr key={b.kunci} data-kolom={target || undefined}>
             <td>
-              <div className="space-y-1.5">
+              <SaranBaris praId={praId} ai={ai} isian={isian} b={b} ubahBaris={ubahBaris}>
                 <div className="grid grid-cols-2 gap-1.5">
                   <input className="input !py-1 text-xs" disabled={ro} value={b.kelompok} placeholder="[#] Kelompok/paket (opsional)"
                     onChange={(e) => ubahBaris(b.kunci, (x) => ({ ...x, kelompok: e.target.value }))} />
@@ -372,6 +464,8 @@ function RekeningBlok({ g, ro, bisaPeriksa, catatanDi, catatanBaru, setCatatanBa
                   onChange={(e) => ubahBaris(b.kunci, (x) => ({ ...x, uraian: e.target.value }))} />
                 <input data-kolom={kol("spesifikasi")} className="input !py-1 text-xs" disabled={ro} value={b.spesifikasi} placeholder="Spesifikasi"
                   onChange={(e) => ubahBaris(b.kunci, (x) => ({ ...x, spesifikasi: e.target.value }))} />
+              </SaranBaris>
+              <div className="space-y-1.5">
                 <CatatanTampil daftar={target ? catatanDi(target) : []} />
                 {bisaPeriksa && target && (
                   <>
