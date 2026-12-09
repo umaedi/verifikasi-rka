@@ -1,0 +1,12 @@
+{
+  "name": "verifikasi-rka-otomasi",
+  "private": true,
+  "description": "Otomasi browser untuk demo/uji UI (Playwright, memakai Chrome terpasang).",
+  "type": "module",
+  "scripts": {
+    "susun": "node susun_pra_rka.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.65.2"
+  }
+}

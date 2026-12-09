@@ -33,3 +33,6 @@ storage/
 rka/
 dpa/
 !web/public/*.png
+
+# Otomasi browser (tools/otomasi)
+node_modules/

@@ -145,6 +145,18 @@ cd web && npx next typegen && npx tsc --noEmit && npx eslint src
 `RouteContext`). Tanpa langkah ini, `tsc` gagal pada clone baru yang belum pernah
 menjalankan `npm run dev` atau `npm run build`.
 
+## Otomasi penyusunan PRA-RKA (demo)
+
+`tools/otomasi/susun_pra_rka.mjs` menjalankan Chrome terpasang dan mengisi PRA-RKA seperti operator:
+login → pilih sub kegiatan → Buat PRA-RKA → isi indikator & rincian → Simpan → Pra-cek → Ajukan
+ke Kepala Bidang. Skrip memilih skenario pertama yang sub kegiatannya belum dipakai SKPD operator
+dan berhenti tanpa mengajukan bila pra-cek menemukan Error. Data dibuat sungguhan di `--url`.
+
+```sh
+cd tools/otomasi && npm install                     # sekali (playwright-core, tanpa unduh browser)
+PRA_RKA_SANDI='…' node susun_pra_rka.mjs --nip <NIP operator> [--skenario 1..3] [--lambat 400] [--tahan]
+```
+
 ## Data SKPD & pegawai
 
 ```sh
