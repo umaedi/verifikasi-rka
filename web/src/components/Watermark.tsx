@@ -25,7 +25,7 @@ function ubin(baris: string[]) {
   const isi = baris.map((b, i) => `<tspan x="${cx}" y="${cy + i * 18}">${xml(b)}</tspan>`).join("");
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${LEBAR}" height="${TINGGI}">`
     + `<text text-anchor="middle" transform="rotate(-28 ${cx} ${TINGGI / 2})" font-family="Arial, Helvetica, sans-serif" `
-    + `font-size="13" font-weight="600" fill="#0f172a" fill-opacity="0.11">${isi}</text></svg>`;
+    + `font-size="13" font-weight="600" fill="#0f172a" fill-opacity="0.08">${isi}</text></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
