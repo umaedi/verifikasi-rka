@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { SEVERITY_LABEL, STATUS_TEMUAN, tanggal } from "@/lib/format";
 import { RULE_BY_ID } from "@/lib/rules";
 import { NAMA_APLIKASI } from "@/lib/aplikasi";
+import { tandaiPengunduh } from "@/lib/jejakExcel";
 
 const HEADER_FILL = { type: "pattern", pattern: "solid", fgColor: { argb: "FF16A085" } } as const;
 
@@ -95,6 +96,9 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/dokumen/[id]/ek
   cak.columns = [{ header: "Rule", width: 10 }, { header: "Status", width: 70 }];
   Object.entries((doc.cakupanRule ?? {}) as Record<string, string>).forEach(([k, v]) => cak.addRow([k, v]));
   cak.getRow(1).font = { bold: true };
+
+  const jejak = tandaiPengunduh(wb, auth.user);
+  ring.addRow(["Diunduh oleh", jejak]).getCell(2).font = { bold: true, color: { argb: "FFC0392B" } };
 
   const buf = await wb.xlsx.writeBuffer();
   await audit(auth.user.id, "export", "document", id, { format: "xlsx" });

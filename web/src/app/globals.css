@@ -128,3 +128,11 @@ body {
   border: 5px solid transparent; border-top-color: #233446;
 }
 @media (prefers-reduced-motion: reduce) { .sorot-kolom { animation: none; } }
+
+/* Tanda air jejak pembuka halaman (components/Watermark.tsx): di atas modal (z-50), tanpa
+   menangkap klik, dan ikut tercetak (browser tidak mencetak gambar latar tanpa print-color-adjust). */
+.watermark {
+  position: fixed; inset: 0; z-index: 9999; pointer-events: none; user-select: none;
+  background-repeat: repeat;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}

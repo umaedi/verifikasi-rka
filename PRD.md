@@ -21,6 +21,7 @@ Status per 9 Desember 2026, diperiksa terhadap kode. Versi produksi berjalan di 
 | Modul B — verifikasi PDF SIPD | Unggah PDF digital ≤ 25 MB (profil `DPA` atau `RKA`), ekstraksi sel tabel, rule `VR-01`–`VR-21` dan `ORG`, skor, review, penampil PDF per halaman, dan ekspor Excel. Hanya admin dan verifikator BPKAD. |
 | Master Kepmendagri | 050-5889/2021 + Perubahan I–IV, bagian C, G, H, J beserta penonaktifan, serta `master_penandaan` (Pedoman APBD 2027). Seluruhnya `provisional`, menunggu validasi BPKAD. |
 | Akun dan akses | Akun lokal NIP + kata sandi yang dikelola admin, penguncian setelah percobaan gagal, dan wajib ganti sandi sementara. Hak lihat PRA-RKA per bidang/SKPD. SSO SIAPTUBA tersedia di kode tetapi tidak dikonfigurasi di produksi (D41). |
+| Kerahasiaan | Tanda air "RAHASIA" + nama, NIP, dan waktu di semua halaman setelah login dan di cetakan; Excel ditandai identitas pengunduh; pembukaan cetakan tercatat di audit. PDF asli yang diunduh belum diberi stempel. |
 | Integrasi SIAPTUBA | Pencarian pegawai berdasarkan NIP langsung ke basis data SIAPTUBA (baca saja). Notifikasi lewat outbox dan endpoint HMAC; tanpa `SIAPTUBA_NOTIF_URL`/`SECRET` notifikasi hanya tercatat. |
 | Pagu | Pagu SKPD per tahun diisi BAPPERIDA dan hanya ditampilkan ke Kepala SKPD. Indikator Renja (P3) dan standar harga (P6) menunggu data. |
 

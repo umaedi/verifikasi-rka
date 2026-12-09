@@ -6,6 +6,7 @@ import { dataCetak, hierarkiDari, waktuPelaksanaan } from "@/lib/cetakPraRka";
 import { bisaLihat } from "@/lib/praRka";
 import { muatPraRka } from "@/lib/praRkaData";
 import { NAMA_APLIKASI } from "@/lib/aplikasi";
+import { tandaiPengunduh } from "@/lib/jejakExcel";
 
 // Kolom mengikuti cetakan RKA-Belanja SKPD: A Kode Rekening | B Uraian |
 // C Koefisien | D Satuan | E Harga | F PPN | G Jumlah. Item memakai rumus
@@ -119,6 +120,9 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/pra-rka/[id]/ek
   }
   ws.addRow([]);
   tulis([`Dicetak dari aplikasi ${NAMA_APLIKASI} (PRA-RKA, bukan cetakan SIPD) · versi ${d.versi}${c.snapshotSha256 ? ` · SHA-256 isian ${c.snapshotSha256}` : ""}`], { merge: [1, 7] });
+
+  const jejak = tandaiPengunduh(wb, auth.user);
+  tulis([jejak], { merge: [1, 7], bold: true }).getCell(1).font = { name: "Arial", size: 9, bold: true, color: { argb: "FFC0392B" } };
 
   const buf = await wb.xlsx.writeBuffer();
   await audit(auth.user.id, "ekspor", "pra_rka", id, { versi: d.versi });

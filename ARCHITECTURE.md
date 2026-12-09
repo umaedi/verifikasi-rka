@@ -48,6 +48,8 @@ flowchart LR
 | `admin` | semua | Mengelola pengguna, SKPD, dan bidang, serta melihat dan memeriksa semua tahap. |
 | `none` | — | Belum diberi akses; diarahkan ke `/akses`. |
 
+**Tanda air jejak**: semua halaman setelah login dan halaman cetak memuat lapisan [Watermark](web/src/components/Watermark.tsx) berisi "RAHASIA", nama, NIP, dan waktu WIB (jam diperbarui di klien). Watermark digambar sebagai gambar SVG latar, sehingga tidak ikut tersalin dan tidak terbaca ekstraktor PDF; pencocokan cetakan tetap berjalan. Ekspor Excel ditandai lewat [jejakExcel.ts](web/src/lib/jejakExcel.ts): properti berkas, header/footer setiap sheet, dan satu baris terlihat. Pembukaan halaman cetak dicatat di audit sebagai `lihat_cetak`. Watermark ini berfungsi sebagai pencegah dan alat penelusuran, bukan penghalang. Unduhan PDF asli Modul B belum diberi stempel.
+
 Hak lihat PRA-RKA diterapkan di [praRka.ts](web/src/lib/praRka.ts) (`bisaLihat`, `bisaEdit`, `bisaHapus`, `bisaPeriksa`, `lingkupDaftar`). Pemeriksa BAPPERIDA/BPKAD hanya melihat PRA-RKA yang sudah pernah diteruskan Kepala SKPD (`sampai_pemeriksa_at`). PRA-RKA lama tanpa bidang hanya terlihat oleh pembuatnya dan Kepala SKPD. Modul B dibatasi ke `admin` dan `verifikator_bpkad` (`AKSES.verifikasiPdf`), tanpa batas per SKPD.
 
 ## 3. Modul A — PRA-RKA

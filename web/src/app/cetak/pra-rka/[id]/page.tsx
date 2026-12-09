@@ -2,12 +2,14 @@ import { ArrowLeft, FileSpreadsheet } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { TombolCetak } from "@/components/pra-rka/TombolCetak";
-import { requireUser } from "@/lib/auth";
+import { Watermark } from "@/components/Watermark";
+import { audit, requireUser } from "@/lib/auth";
 import { angka, dataCetak, hierarkiDari, rp, waktuPelaksanaan } from "@/lib/cetakPraRka";
 import { tanggal, waktu } from "@/lib/format";
 import { bisaLihat, STATUS_PRA_RKA } from "@/lib/praRka";
 import { muatPraRka } from "@/lib/praRkaData";
 import { NAMA_APLIKASI } from "@/lib/aplikasi";
+import { identitasJejak, waktuJejak } from "@/lib/watermark";
 
 export const metadata = { title: "Cetak PRA-RKA" };
 
@@ -36,6 +38,8 @@ export default async function CetakPraRka({ params }: PageProps<"/cetak/pra-rka/
   const d = await muatPraRka(id);
   if (!d || !bisaLihat(user, d.ref)) notFound();
   const c = await dataCetak(d);
+  // jejak pembukaan cetakan: dipadankan dengan nama & waktu pada tanda air bila cetakan bocor
+  await audit(user.id, "lihat_cetak", "pra_rka", d.id, { versi: d.versi, status: d.status });
   const disetujui = d.status === "DISETUJUI";
   const kepala = d.penandatangan;
   const sub = hierarkiDari(d, "Sub Kegiatan");
@@ -56,6 +60,7 @@ export default async function CetakPraRka({ params }: PageProps<"/cetak/pra-rka/
         <span className="text-xs text-muted">Status: {STATUS_PRA_RKA[d.status].label} · versi {d.versi}{!disetujui && " · belum disetujui, dicetak sebagai DRAF"}</span>
       </div>
 
+      <Watermark identitas={identitasJejak(user)} waktuAwal={waktuJejak()} />
       <div className="tanda-air"><span>{disetujui ? "PRA-RKA" : "DRAF PRA-RKA"}</span></div>
 
       <div className="lembar relative mx-auto max-w-[210mm] p-[8mm] shadow">
