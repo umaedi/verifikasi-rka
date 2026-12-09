@@ -6,7 +6,7 @@ import { audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { rupiah as formatRupiah } from "@/lib/format";
 import { antrekanNotifikasiHapus } from "@/lib/notifikasi";
-import { bisaEdit, bisaHapus, jumlahDari, satuanDari, volumeDari } from "@/lib/praRka";
+import { bisaEdit, bisaHapus, bisaLihat, jumlahDari, satuanDari, volumeDari } from "@/lib/praRka";
 import { snapshotPraRka } from "@/lib/praRkaData";
 
 const teks = (maks: number) => z.string().trim().max(maks).nullable().optional().transform((v) => v || null);
@@ -106,28 +106,35 @@ export async function PUT(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id]
   return NextResponse.json({ ok: true, total: total.toString() });
 }
 
-const Hapus = z.object({ alasan: z.string().trim().min(5, "Tuliskan alasan penghapusan (minimal 5 karakter).").max(1000) });
+const Hapus = z.object({ alasan: z.string().trim().max(1000).optional() });
 
-// Kepala SKPD menghapus PRA-RKA bidang yang belum sampai pemeriksa (D48). Isi terakhir disimpan di audit log.
+// Hapus PRA-RKA berstatus Draft (D52): operator bidang pemilik atau Kepala SKPD-nya. Status lain ditolak.
+// Isi terakhir disimpan di audit log; bila Kepala SKPD yang menghapus, alasan wajib dan bidang diberi tahu.
 export async function DELETE(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id]">) {
-  const auth = await apiUser(["kepala_skpd"]);
+  const auth = await apiUser(["operator_skpd", "kepala_skpd"]);
   if (auth.error) return auth.error;
   const { id } = await ctx.params;
   const pra = await prisma.praRka.findUnique({ where: { id }, include: { skpd: { select: { nama: true } } } });
-  if (!pra || pra.skpdId !== auth.user.skpdId) return NextResponse.json({ message: "PRA-RKA tidak ditemukan." }, { status: 404 });
-  if (!bisaHapus(auth.user, pra)) {
-    return NextResponse.json({ message: "PRA-RKA yang sudah di BAPPERIDA/BPKAD atau disetujui tidak dapat dihapus." }, { status: 409 });
+  if (!pra || !bisaLihat(auth.user, pra)) return NextResponse.json({ message: "PRA-RKA tidak ditemukan." }, { status: 404 });
+  if (pra.status !== "DRAFT") {
+    return NextResponse.json({ message: "Hanya PRA-RKA berstatus Draft yang dapat dihapus." }, { status: 409 });
   }
+  if (!bisaHapus(auth.user, pra)) return NextResponse.json({ message: "Anda tidak dapat menghapus PRA-RKA ini." }, { status: 403 });
   const body = await bacaJson(req);
   if (body.error) return body.error;
   const p = Hapus.safeParse(body.data);
   if (!p.success) return NextResponse.json({ message: p.error.issues[0].message }, { status: 422 });
+  const alasan = p.data.alasan || null;
+  const olehKadis = auth.user.role === "kepala_skpd";
+  if (olehKadis && (alasan?.length ?? 0) < 5) {
+    return NextResponse.json({ message: "Tuliskan alasan penghapusan (minimal 5 karakter)." }, { status: 422 });
+  }
   const isi = await snapshotPraRka(id);
   await prisma.$transaction(async (tx) => {
     // notifikasi dicatat sebelum dihapus; tautan outbox ke PRA-RKA menjadi null (ON DELETE SET NULL)
-    await antrekanNotifikasiHapus(tx, pra, p.data.alasan);
+    if (olehKadis) await antrekanNotifikasiHapus(tx, pra, alasan!);
     await tx.praRka.delete({ where: { id } });
   });
-  await audit(auth.user.id, "hapus", "pra_rka", id, { alasan: p.data.alasan, status: pra.status, isi });
+  await audit(auth.user.id, "hapus", "pra_rka", id, { alasan, status: pra.status, isi });
   return NextResponse.json({ ok: true });
 }

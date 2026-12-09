@@ -5,7 +5,7 @@ import { Card, PageHeader } from "@/components/ui";
 import type { PraRkaStatus } from "@/generated/prisma/enums";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { lingkupDaftar, STATUS_PRA_RKA, TAHUN_PRA_RKA } from "@/lib/praRka";
+import { bisaHapus, lingkupDaftar, STATUS_PRA_RKA, TAHUN_PRA_RKA } from "@/lib/praRka";
 
 export const metadata = { title: "Daftar PRA-RKA" };
 
@@ -28,6 +28,7 @@ export default async function DaftarPage({ searchParams }: PageProps<"/pra-rka">
     }),
     prisma.praRka.groupBy({ by: ["status"], where: lingkup, _count: { _all: true } }),
   ]);
+  const bolehHapus = rows.filter((r) => bisaHapus(user, r)).map((r) => r.id);
   const n = Object.fromEntries(hitung.map((h) => [h.status, h._count._all]));
   const semua = hitung.reduce((s, h) => s + h._count._all, 0);
   return (
@@ -37,7 +38,7 @@ export default async function DaftarPage({ searchParams }: PageProps<"/pra-rka">
         subtitle={SUBJUDUL[user.role] ?? "PRA-RKA yang sudah diajukan SKPD."}
         action={user.role === "operator_skpd" && <Link href="/pra-rka/baru" className="btn btn-primary"><FilePlus2 size={16} /> Susun PRA-RKA</Link>}
       />
-      {dihapus === "1" && <p className="mb-4 rounded-md bg-success-soft px-4 py-2 text-sm text-success-ink" role="status">PRA-RKA dihapus; bidang penyusun diberi tahu.</p>}
+      {dihapus === "1" && <p className="mb-4 rounded-md bg-success-soft px-4 py-2 text-sm text-success-ink" role="status">{user.role === "kepala_skpd" ? "PRA-RKA dihapus; bidang penyusun diberi tahu." : "Draft PRA-RKA dihapus."}</p>}
       <div className="mb-4 flex flex-wrap gap-2">
         <Link href="/pra-rka" className={`btn btn-sm ${pilih ? "btn-outline" : "btn-primary"}`}>Semua ({semua})</Link>
         {(Object.keys(STATUS_PRA_RKA) as PraRkaStatus[])
@@ -51,7 +52,7 @@ export default async function DaftarPage({ searchParams }: PageProps<"/pra-rka">
           ))}
       </div>
       <Card bodyClass="overflow-x-auto">
-        <TabelPraRka rows={rows} kosong={user.role === "operator_skpd" ? "Belum ada PRA-RKA. Mulai dengan Susun PRA-RKA." : "Belum ada PRA-RKA untuk filter ini."} />
+        <TabelPraRka rows={rows} hapus={["operator_skpd", "kepala_skpd"].includes(user.role) ? { ids: bolehHapus, perluAlasan: user.role === "kepala_skpd" } : undefined} kosong={user.role === "operator_skpd" ? "Belum ada PRA-RKA. Mulai dengan Susun PRA-RKA." : "Belum ada PRA-RKA untuk filter ini."} />
       </Card>
     </>
   );

@@ -56,10 +56,12 @@ export function bisaEdit(user: CurrentUser, p: PraRef) {
   return false;
 }
 
-/** Kepala SKPD dapat menghapus PRA-RKA bidang selama masih di lingkungan SKPD (belum di pemeriksa/disetujui). */
+/** Hanya PRA-RKA berstatus Draft (belum pernah diajukan) yang dapat dihapus: oleh operator bidang
+ *  pemiliknya atau Kepala SKPD-nya (D52). Status lain tidak dapat dihapus siapa pun. */
 export function bisaHapus(user: CurrentUser, p: PraRef) {
-  return user.role === "kepala_skpd" && user.skpdId === p.skpdId
-    && ["DRAFT", "REVISI", "DIAJUKAN_KABID", "DIAJUKAN_KADIS"].includes(p.status);
+  if (p.status !== "DRAFT") return false;
+  if (user.role === "operator_skpd") return sebidang(user, p);
+  return user.role === "kepala_skpd" && user.skpdId === p.skpdId;
 }
 
 /** Operator bidang pemilik: boleh mengunggah cetakan SIPD untuk pencocokan. */

@@ -40,9 +40,9 @@ flowchart LR
 
 | Peran | Lingkup | Wewenang utama |
 | --- | --- | --- |
-| `operator_skpd` | bidang | Membuat, mengubah (status `DRAFT`/`REVISI`), dan mengajukan PRA-RKA bidangnya. Mengunggah cetakan SIPD untuk pencocokan. |
+| `operator_skpd` | bidang | Membuat, mengubah (status `DRAFT`/`REVISI`), dan mengajukan PRA-RKA bidangnya, serta menghapusnya selama masih `DRAFT` (D52). Mengunggah cetakan SIPD untuk pencocokan. |
 | `kepala_bidang` | bidang | Menyetujui atau mengembalikan PRA-RKA bidangnya pada tahap `DIAJUKAN_KABID`. |
-| `kepala_skpd` | SKPD | Melihat seluruh PRA-RKA SKPD, mengubah pada `DRAFT`/`REVISI`/`DIAJUKAN_KADIS`, menghapus sebelum sampai pemeriksa, menyetujui tahap `DIAJUKAN_KADIS`, mengelola bidang, dan melihat pagu. |
+| `kepala_skpd` | SKPD | Melihat seluruh PRA-RKA SKPD, mengubah pada `DRAFT`/`REVISI`/`DIAJUKAN_KADIS`, menghapus yang masih `DRAFT` (alasan wajib, bidang diberi tahu; D52), menyetujui tahap `DIAJUKAN_KADIS`, mengelola bidang, dan melihat pagu. |
 | `verifikator_bapperida` | lintas SKPD | Memeriksa PRA-RKA tahap `DIAJUKAN_BAPPERIDA` dan mengisi pagu SKPD. |
 | `verifikator_bpkad` | lintas SKPD | Memeriksa PRA-RKA tahap `DIAJUKAN_BPKAD` dan memakai Modul B. |
 | `admin` | semua | Mengelola pengguna, SKPD, dan bidang, serta melihat dan memeriksa semua tahap. |

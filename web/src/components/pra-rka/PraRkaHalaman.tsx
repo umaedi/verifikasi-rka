@@ -47,7 +47,7 @@ export function PraRkaHalaman({ data, bisaEdit, bisaAjukan, bisaHapus, bisaPerik
   saranAi?: boolean; // tombol Saran AI pada kolom teks (D51)
   bisaEdit: boolean;
   bisaAjukan: boolean; // operator bidang; Kepala SKPD dapat mengubah tetapi tidak mengajukan
-  bisaHapus: boolean; // Kepala SKPD, selama PRA-RKA masih di lingkungan SKPD (D48)
+  bisaHapus: boolean; // hanya Draft: operator bidang pemilik atau Kepala SKPD (D52)
   bisaPeriksa: boolean;
   tahap: string | null;
   catatan: Catatan[];
@@ -108,9 +108,15 @@ export function PraRkaHalaman({ data, bisaEdit, bisaAjukan, bisaHapus, bisaPerik
   }
 
   async function hapus() {
-    const alasan = window.prompt("Hapus PRA-RKA ini? Bidang penyusun akan diberi tahu. Tuliskan alasannya:");
-    if (alasan == null) return;
-    if (await panggil("hapus", `/api/pra-rka/${data.id}`, { method: "DELETE", body: JSON.stringify({ alasan }) })) {
+    // operator menghapus draft miliknya cukup konfirmasi; Kepala SKPD menulis alasan untuk bidang (D52)
+    let alasan: string | null = null;
+    if (bisaAjukan) {
+      if (!window.confirm("Hapus draft PRA-RKA ini? Draft yang dihapus tidak dapat dikembalikan.")) return;
+    } else {
+      alasan = window.prompt("Hapus draft PRA-RKA ini? Bidang penyusun akan diberi tahu. Tuliskan alasannya:");
+      if (alasan == null) return;
+    }
+    if (await panggil("hapus", `/api/pra-rka/${data.id}`, { method: "DELETE", body: JSON.stringify({ alasan: alasan ?? undefined }) })) {
       router.push("/pra-rka?dihapus=1");
       router.refresh();
     }

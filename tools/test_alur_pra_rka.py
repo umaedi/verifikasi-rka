@@ -329,21 +329,28 @@ def main():
     cek("cetak RKA terbuka untuk BPKAD", bpk.halaman(f"/cetak/pra-rka/{pid}")[0] == 200)
     cek("cetak RKA milik SKPD lain: 404", op2.halaman(f"/cetak/pra-rka/{pid}")[0] == 404)
     cek("ekspor Excel PRA-RKA", bpk.halaman(f"/api/pra-rka/{pid}/ekspor")[0] == 200)
-    # D48: Kepala SKPD menghapus PRA-RKA bidang yang belum sampai pemeriksa
+    # D52: hanya Draft yang dapat dihapus, oleh operator bidang pemilik (tanpa alasan) atau Kepala SKPD (alasan + notifikasi)
     st, d = op.api("POST", "/api/pra-rka", {"subKegiatanKode": SUB2})
     cek("buat PRA-RKA kedua (untuk uji hapus)", st == 201, d)
     pid2 = d.get("id")
-    st, _ = op.api("DELETE", f"/api/pra-rka/{pid2}", {"alasan": "uji hapus oleh operator"})
-    cek("operator tidak dapat menghapus PRA-RKA (403)", st == 403)
+    st, _ = kabid.api("DELETE", f"/api/pra-rka/{pid2}", {})
+    cek("Kepala Bidang tidak dapat menghapus (403)", st == 403)
     st, _ = kadis.api("DELETE", f"/api/pra-rka/{pid2}", {"alasan": "x"})
-    cek("hapus tanpa alasan memadai ditolak (422)", st == 422)
+    cek("Kepala SKPD menghapus tanpa alasan memadai ditolak (422)", st == 422)
     st, d = kadis.api("DELETE", f"/api/pra-rka/{pid2}", {"alasan": "Sub kegiatan tidak diprioritaskan tahun 2027."})
-    cek("Kepala SKPD menghapus PRA-RKA bidang", st == 200 and not db.execute("SELECT 1 FROM pra_rka WHERE id=%s", (pid2,)).fetchone(), d)
+    cek("Kepala SKPD menghapus draft bidang", st == 200 and not db.execute("SELECT 1 FROM pra_rka WHERE id=%s", (pid2,)).fetchone(), d)
     cek("penghapusan tercatat di audit log & notifikasi ke operator",
         db.execute("SELECT count(*) FROM audit_logs WHERE entity='pra_rka' AND entity_id=%s AND action='hapus'", (pid2,)).fetchone()[0] == 1
         and db.execute("SELECT count(*) FROM notifikasi_outbox WHERE event='pra_rka.dihapus' AND data->>'pra_rka_id'=%s", (pid2,)).fetchone()[0] == 1)
-    st, _ = kadis.api("DELETE", f"/api/pra-rka/{pid}", {"alasan": "Uji hapus PRA-RKA yang sudah disetujui."})
-    cek("PRA-RKA yang sudah disetujui tidak dapat dihapus (409)", st == 409)
+    st, d = op.api("POST", "/api/pra-rka", {"subKegiatanKode": SUB2})
+    pid3 = d.get("id")
+    st, d = op.api("DELETE", f"/api/pra-rka/{pid3}", {})
+    cek("operator menghapus draft miliknya tanpa alasan, tanpa notifikasi", st == 200
+        and not db.execute("SELECT 1 FROM pra_rka WHERE id=%s", (pid3,)).fetchone()
+        and db.execute("SELECT count(*) FROM notifikasi_outbox WHERE event='pra_rka.dihapus' AND data->>'pra_rka_id'=%s", (pid3,)).fetchone()[0] == 0, d)
+    for sesi, nama in ((op, "operator"), (kadis, "Kepala SKPD")):
+        st, _ = sesi.api("DELETE", f"/api/pra-rka/{pid}", {"alasan": "Uji hapus PRA-RKA yang sudah disetujui."})
+        cek(f"PRA-RKA yang sudah disetujui tidak dapat dihapus {nama} (409)", st == 409)
 
     ev = db.execute("SELECT event, status FROM notifikasi_outbox WHERE pra_rka_id=%s ORDER BY created_at", (pid,)).fetchall()
 
