@@ -34,7 +34,7 @@ const dariServer = () => false;
 export function AppShell({ role, pengguna, jejak, children }: {
   role: Role;
   pengguna: { nama: string; peran: string; opd: string | null; punyaSandi: boolean };
-  jejak: { identitas: string; waktuAwal: string };
+  jejak: { identitas: string; waktuAwal: string } | null;
   children: ReactNode;
 }) {
   const ciut = useSyncExternalStore(langganan, baca, dariServer);
@@ -54,7 +54,7 @@ export function AppShell({ role, pengguna, jejak, children }: {
       <div className={`transition-[padding] duration-200 ${ciut ? "lg:pl-[4.5rem]" : "lg:pl-64"}`}>
         <main className="mx-auto max-w-[1440px] px-6 py-6">{children}</main>
       </div>
-      <Watermark identitas={jejak.identitas} waktuAwal={jejak.waktuAwal} sidebar={ciut ? "ciut" : "lebar"} />
+      {jejak && <Watermark identitas={jejak.identitas} waktuAwal={jejak.waktuAwal} sidebar={ciut ? "ciut" : "lebar"} />}
     </div>
   );
 }

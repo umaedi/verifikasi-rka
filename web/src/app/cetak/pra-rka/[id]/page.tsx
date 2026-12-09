@@ -9,7 +9,7 @@ import { tanggal, waktu } from "@/lib/format";
 import { bisaLihat, STATUS_PRA_RKA } from "@/lib/praRka";
 import { muatPraRka } from "@/lib/praRkaData";
 import { NAMA_APLIKASI } from "@/lib/aplikasi";
-import { identitasJejak, waktuJejak } from "@/lib/watermark";
+import { identitasJejak, tandaAirAktif, waktuJejak } from "@/lib/watermark";
 
 export const metadata = { title: "Cetak PRA-RKA" };
 
@@ -60,7 +60,7 @@ export default async function CetakPraRka({ params }: PageProps<"/cetak/pra-rka/
         <span className="text-xs text-muted">Status: {STATUS_PRA_RKA[d.status].label} · versi {d.versi}{!disetujui && " · belum disetujui, dicetak sebagai DRAF"}</span>
       </div>
 
-      <Watermark identitas={identitasJejak(user)} waktuAwal={waktuJejak()} />
+      {tandaAirAktif() && <Watermark identitas={identitasJejak(user)} waktuAwal={waktuJejak()} />}
       <div className="tanda-air"><span>{disetujui ? "PRA-RKA" : "DRAF PRA-RKA"}</span></div>
 
       <div className="lembar relative mx-auto max-w-[210mm] p-[8mm] shadow">

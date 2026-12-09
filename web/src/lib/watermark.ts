@@ -2,6 +2,11 @@
 // Dipakai di server (layout, halaman cetak, ekspor Excel) dan di client (komponen Watermark),
 // jadi modul ini tidak boleh mengimpor kode khusus server.
 
+/** Tanda air layar & cetakan; matikan dengan TANDA_AIR=off (dibaca di server saat permintaan, tanpa build ulang). */
+export function tandaAirAktif(): boolean {
+  return process.env.TANDA_AIR !== "off";
+}
+
 type PenggunaJejak = { id: string; nama: string; nip: string | null };
 
 /** "NAMA · NIP 1980…"; akun tanpa NIP (SSO/dev) memakai potongan ID akun. */
