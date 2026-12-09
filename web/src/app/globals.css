@@ -136,3 +136,8 @@ body {
   background-repeat: repeat;
   -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
+/* sidebar (components/Sidebar.tsx) hanya tampil mulai lg: lebar 16rem, diciutkan 4.5rem */
+@media (min-width: 64rem) {
+  .watermark[data-sidebar="lebar"] { left: 16rem; transition: left 200ms; }
+  .watermark[data-sidebar="ciut"] { left: 4.5rem; transition: left 200ms; }
+}

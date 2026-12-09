@@ -34,13 +34,19 @@ function ubin(baris: string[]) {
  * Lapisan fixed di atas konten tanpa menangkap klik; ikut tercetak. Penghalang, bukan pengaman:
  * tujuannya agar tangkapan layar atau foto layar dapat ditelusuri ke akun pembukanya.
  */
-export function Watermark({ identitas, waktuAwal }: { identitas: string; waktuAwal: string }) {
+export function Watermark({ identitas, waktuAwal, sidebar }: {
+  identitas: string;
+  waktuAwal: string;
+  /** lebar sidebar di layar lebar; watermark dimulai di kanannya agar menu tidak tertutup */
+  sidebar?: "lebar" | "ciut";
+}) {
   const waktu = useSyncExternalStore(langganan, bacaWaktu, () => waktuAwal);
   const gambar = ubin(["RAHASIA", identitas, waktu]);
   return (
     <div
       aria-hidden="true"
       className="watermark"
+      data-sidebar={sidebar}
       style={{ backgroundImage: `${gambar}, ${gambar}`, backgroundPosition: `0 0, ${LEBAR / 2}px ${TINGGI / 2}px` }}
     />
   );
