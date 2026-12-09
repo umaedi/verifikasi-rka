@@ -17,7 +17,7 @@ export function DeleteDocumentButton({ documentId, fileName }: { documentId: str
       window.alert((await res.json().catch(() => ({ message: `HTTP ${res.status}` }))).message);
       return;
     }
-    router.push("/");
+    router.push("/verifikasi");
     router.refresh();
   }
 

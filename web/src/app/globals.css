@@ -35,8 +35,11 @@ body {
   line-height: 1.5;
 }
 
-h1, h2, h3, h4, h5, h6 {
-  color: var(--color-heading);
+/* di layer base agar kelas utilitas warna (mis. text-white, text-primary) pada judul tetap berlaku */
+@layer base {
+  h1, h2, h3, h4, h5, h6 {
+    color: var(--color-heading);
+  }
 }
 
 .card {
@@ -71,6 +74,7 @@ h1, h2, h3, h4, h5, h6 {
   background: #fff;
   color: var(--color-heading);
 }
+.input:disabled { background: var(--color-page); color: var(--color-heading); cursor: default; }
 .input:focus { outline: none; border-color: var(--color-primary); box-shadow: 0 0 0.25rem 0.05rem rgba(22, 160, 133, 0.1); }
 
 .label { display: block; font-size: 0.75rem; font-weight: 500; text-transform: uppercase; letter-spacing: 0.02em; color: var(--color-heading); margin-bottom: 0.25rem; }
@@ -110,3 +114,17 @@ h1, h2, h3, h4, h5, h6 {
   border-radius: 50%;
 }
 .gradient-card > * { position: relative; z-index: 2; }
+
+/* Sorotan kolom tujuan temuan pra-cek (src/lib/sorotKolom.ts) */
+.sorot-kolom { border-radius: 0.375rem; box-shadow: 0 0 0 3px var(--color-warning, #ffab00); animation: sorot-kedip 0.9s ease-in-out 3; }
+@keyframes sorot-kedip { 50% { box-shadow: 0 0 0 6px rgba(255, 171, 0, 0.35); } }
+.sorot-tip {
+  position: fixed; z-index: 60; pointer-events: none;
+  background: #233446; color: #fff; font-size: 0.75rem; font-weight: 600;
+  padding: 0.3rem 0.6rem; border-radius: 0.375rem; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+.sorot-tip::after {
+  content: ""; position: absolute; left: 0.9rem; top: 100%;
+  border: 5px solid transparent; border-top-color: #233446;
+}
+@media (prefers-reduced-motion: reduce) { .sorot-kolom { animation: none; } }

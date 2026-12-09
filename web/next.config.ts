@@ -10,7 +10,12 @@ const nextConfig: NextConfig = {
   // sehingga dipakai model rendering dinamis biasa (tanpa Cache Components).
   cacheComponents: false,
   partialPrefetching: false,
-  serverExternalPackages: ["exceljs"],
+  serverExternalPackages: ["exceljs", "mysql2"],
+  // aplikasi internal: semua respons (termasuk PDF/Excel/API) tidak boleh diindeks mesin pencari.
+  // robots.txt sengaja tidak memblokir crawl agar mesin pencari tetap dapat membaca noindex.
+  async headers() {
+    return [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow, noarchive" }] }];
+  },
   turbopack: {
     rules: {
       "*.css": {

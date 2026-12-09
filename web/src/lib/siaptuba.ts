@@ -3,7 +3,7 @@ import { requireEnv } from "./env";
 
 /** Konfigurasi SSO SIAPTUBA (OAuth2 Passport, lihat siaptuba docs/SSO_CLIENT_INTEGRATION.md). */
 export function ssoConfig() {
-  const appUrl = requireEnv("APP_URL", "Isi dengan URL publik aplikasi ini, mis. https://verifikasi-rka.tulangbawangkab.go.id");
+  const appUrl = requireEnv("APP_URL", "Isi dengan URL publik aplikasi ini, mis. https://maduaro.tulangbawangkab.go.id");
   const base = requireEnv("SIAPTUBA_BASE_URL", "Isi dengan URL SIAPTUBA, mis. https://siaptuba.tulangbawangkab.go.id");
   return {
     appUrl,

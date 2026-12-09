@@ -32,12 +32,13 @@ export async function createSession(userId: string) {
   });
 }
 
-export async function readSession(): Promise<string | null> {
+/** uid & waktu terbit (ms) sesi; waktu terbit dibandingkan dengan users.sandi_diubah_at. */
+export async function readSession(): Promise<{ uid: string; terbit: number } | null> {
   const token = (await cookies()).get(SESSION_COOKIE)?.value;
   if (!token) return null;
   try {
     const { payload } = await jwtVerify(token, key());
-    return typeof payload.uid === "string" ? payload.uid : null;
+    return typeof payload.uid === "string" ? { uid: payload.uid, terbit: (payload.iat ?? 0) * 1000 } : null;
   } catch {
     return null; // token kedaluwarsa/rusak: pengguna diminta login ulang
   }

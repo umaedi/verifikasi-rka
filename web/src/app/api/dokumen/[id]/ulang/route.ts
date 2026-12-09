@@ -1,12 +1,13 @@
 import { NextResponse } from "next/server";
 import { apiUser } from "@/lib/api";
+import { AKSES } from "@/lib/peran";
 import { audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { progressAwal } from "@/lib/progress";
 
 // Masukkan kembali ke antrean worker (mis. setelah gagal atau setelah master diperbarui).
 export async function POST(_req: Request, ctx: RouteContext<"/api/dokumen/[id]/ulang">) {
-  const auth = await apiUser();
+  const auth = await apiUser(AKSES.verifikasiPdf);
   if (auth.error) return auth.error;
   const { id } = await ctx.params;
   const doc = await prisma.document.findUnique({ where: { id }, select: { status: true } });

@@ -51,12 +51,16 @@ export async function GET(req: NextRequest) {
 
   const sid = String(su.id);
   const jadiAdmin = adminIds().includes(sid);
+  // opd_id SIAPTUBA = opds.id = bpkad_skpds.opd_id_source (tabel skpd hasil sinkronisasi)
+  const skpd = su.opd_id == null ? null
+    : await prisma.skpd.findUnique({ where: { opdIdSource: Number(su.opd_id) }, select: { id: true } });
   const data = {
     nama: su.nama,
     email: su.email,
     photo: su.photo,
     opdId: su.opd_id == null ? null : String(su.opd_id),
     opdNama: su.opd_nama,
+    skpdId: skpd?.id ?? null,
     lastLoginAt: new Date(),
   };
   const user = await prisma.user.upsert({

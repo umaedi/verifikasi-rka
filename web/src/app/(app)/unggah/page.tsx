@@ -1,12 +1,13 @@
 import { UploadForm } from "@/components/UploadForm";
 import { Card, PageHeader } from "@/components/ui";
 import { requireUser } from "@/lib/auth";
+import { AKSES } from "@/lib/peran";
 import { LANGKAH } from "@/lib/progress";
 
 export const metadata = { title: "Unggah dokumen" };
 
 export default async function UnggahPage() {
-  await requireUser();
+  await requireUser(AKSES.verifikasiPdf);
   const now = new Date();
   const hariIni = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(now);
   return (

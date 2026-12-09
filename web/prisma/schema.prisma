@@ -1,4 +1,4 @@
-// Skema database aplikasi Verifikasi RKA (PRD §8).
+// Skema database aplikasi MADUARO TUBA (repo verifikasi-rka; PRD §8).
 //
 // Tabel master_* dan *_history diisi oleh tools/import_master_pg.py dari artefak
 // pipeline (data/master/*.sqlite) dan dibaca worker Python. Nama tabel & kolomnya
@@ -184,6 +184,23 @@ model MasterSumberPendanaan {
   @@map("master_sumber_pendanaan")
 }
 
+// Penandaan penggunaan hasil penerimaan pajak daerah untuk kegiatan yang telah ditentukan (Pedoman APBD 2027):
+// sumber dana yang ditandai hanya boleh mendanai sub kegiatan (dan untuk Pajak Rokok: rekening iuran JKN) di daftarnya.
+// Diisi tools/impor_penandaan.py dari PDF lampiran.
+model MasterPenandaan {
+  id          Int    @id @default(autoincrement())
+  penandaan   String // mis. "Opsen Pajak Kendaraan Bermotor (PKB)"
+  jenis       String // sumber_dana | sub_kegiatan | rekening
+  kode        String // format master SIPD
+  kodeDokumen String @default("") @map("kode_dokumen") // kode seperti tertulis di PDF
+  keterangan  String @default("") // TETAP / GANTI KODE / induk ...
+  dokumen     String @default("")
+
+  @@unique([penandaan, jenis, kode])
+  @@index([jenis, kode])
+  @@map("master_penandaan")
+}
+
 model MasterRekening {
   kode                 String @id
   level                String
@@ -211,6 +228,8 @@ model MasterRekening {
   verified_by          String @default("")
   verified_at          String @default("")
   catatan              String @default("")
+  // penjelasan Kepmendagri di bawah uraian ("Digunakan untuk mencatat ..."), ditampilkan saat memilih rekening
+  keterangan           String @default("")
 
   @@map("master_rekening")
 }
@@ -249,7 +268,11 @@ model PenonaktifanLampiran {
 
 enum Role {
   admin
-  verifikator
+  operator_skpd // menyusun & mengajukan PRA-RKA bidangnya sendiri
+  kepala_bidang // melihat (dan nanti menyetujui) PRA-RKA bidangnya
+  kepala_skpd // melihat seluruh PRA-RKA SKPD; nanti menyetujui dan meneruskan ke BAPPERIDA
+  verifikator_bapperida // memeriksa PRA-RKA tahap perencanaan
+  verifikator_bpkad // memeriksa PRA-RKA tahap penganggaran + verifikasi PDF SIPD
   none // login SSO berhasil, belum diberi akses oleh admin
 
   @@map("role")
@@ -285,21 +308,42 @@ enum FindingStatus {
   @@map("finding_status")
 }
 
+// Akun lokal (login NIP + kata sandi, dikelola admin). siaptubaId hanya untuk akun SSO lama/dev.
 model User {
-  id          String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  siaptubaId  String?   @unique @map("siaptuba_id")
-  nama        String
-  email       String?
-  photo       String?
-  opdId       String?   @map("opd_id")
-  opdNama     String?   @map("opd_nama")
-  role        Role      @default(none)
-  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz
-  lastLoginAt DateTime? @map("last_login_at") @db.Timestamptz
+  id              String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  siaptubaId      String?   @unique @map("siaptuba_id")
+  nip             String?   @unique // username login
+  passwordHash    String?   @map("password_hash") // scrypt$N$r$p$salt$hash (src/lib/sandi.ts)
+  jabatan         String?
+  bidangId        Int?      @map("bidang_id")
+  aktif           Boolean   @default(true)
+  wajibGantiSandi Boolean   @default(false) @map("wajib_ganti_sandi")
+  // sesi yang dibuat sebelum waktu ini tidak berlaku (ganti/reset sandi, nonaktif)
+  sandiDiubahAt   DateTime? @map("sandi_diubah_at") @db.Timestamptz
+  gagalMasuk      Int       @default(0) @map("gagal_masuk")
+  terkunciSampai  DateTime? @map("terkunci_sampai") @db.Timestamptz
+  nama            String
+  email           String?
+  photo           String?
+  opdId           String?   @map("opd_id")
+  opdNama         String?   @map("opd_nama")
+  role            Role      @default(none)
+  // SKPD tempat operator bekerja; dipetakan dari opd_id SSO -> bpkad_skpds.opd_id_source
+  skpdId          Int?      @map("skpd_id")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  lastLoginAt     DateTime? @map("last_login_at") @db.Timestamptz
 
-  documents Document[]
-  reviews   Finding[]
-  auditLogs AuditLog[]
+  skpd          Skpd?               @relation(fields: [skpdId], references: [id])
+  bidang        Bidang?             @relation(fields: [bidangId], references: [id])
+  documents     Document[]
+  reviews       Finding[]
+  auditLogs     AuditLog[]
+  praRka        PraRka[]
+  praRkaRiwayat PraRkaRiwayat[]
+  tandaTangan   PraRkaTandaTangan[]
+  pencocokan    PencocokanSipd[]
+  praRkaCatatan PraRkaCatatan[]
+  paguSkpd      PaguSkpd[]          @relation("PaguSkpdDiubah")
 
   @@map("users")
 }
@@ -382,4 +426,336 @@ model AuditLog {
 
   @@index([entity, entityId])
   @@map("audit_logs")
+}
+
+// ------------------------------------------------------------------ SKPD & pegawai
+// skpd: daftar SKPD SIPD (tools/impor_skpd_sipd.py), dikelola admin. pegawai: salinan lama profiles
+// SIAPTUBA (tidak disinkron lagi); data pegawai kini dicari langsung ke SIAPTUBA (web/src/lib/siaptubaDb.ts).
+
+// Dikelola admin (awalnya disalin dari SIAPTUBA bpkad_skpds; id lama dipertahankan).
+model Skpd {
+  id          Int      @id @default(autoincrement()) // SKPD lama: = bpkad_skpds.id
+  opdIdSource Int?     @unique @map("opd_id_source") // = opds.id, dipakai untuk memetakan opd_id SSO
+  kode        String // kode SKPD format SIPD, mis. 2.16.2.20.2.21.17.0000
+  kodeDummy   Boolean  @default(false) @map("kode_dummy") // kode_skpd SIAPTUBA kosong -> kode dummy
+  nama        String
+  singkatan   String?
+  status      String // aktif | nonaktif
+  urutan      Int      @default(0)
+  sinkronAt   DateTime @default(now()) @map("sinkron_at") @db.Timestamptz
+
+  pegawai Pegawai[]
+  users   User[]
+  praRka  PraRka[]
+  bidang  Bidang[]
+  pagu    PaguSkpd[]
+
+  @@map("skpd")
+}
+
+// Pagu anggaran per SKPD per tahun, ditetapkan BAPPERIDA sebelum SKPD menyusun PRA-RKA (D45).
+model PaguSkpd {
+  id           Int      @id @default(autoincrement())
+  tahun        Int
+  skpdId       Int      @map("skpd_id")
+  nilai        BigInt
+  catatan      String?
+  diubahOlehId String?  @map("diubah_oleh") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  skpd       Skpd  @relation(fields: [skpdId], references: [id])
+  diubahOleh User? @relation("PaguSkpdDiubah", fields: [diubahOlehId], references: [id], onDelete: SetNull)
+
+  @@unique([tahun, skpdId])
+  @@map("pagu_skpd")
+}
+
+// Bidang/unit kerja di dalam SKPD; menentukan PRA-RKA mana yang dapat dilihat operator & kepala bidang.
+model Bidang {
+  id        Int      @id @default(autoincrement())
+  skpdId    Int      @map("skpd_id")
+  nama      String
+  aktif     Boolean  @default(true)
+  urutan    Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  skpd   Skpd     @relation(fields: [skpdId], references: [id])
+  users  User[]
+  praRka PraRka[]
+
+  @@unique([skpdId, nama])
+  @@map("bidang")
+}
+
+model Pegawai {
+  nip            String   @id
+  nama           String
+  namaLengkap    String   @map("nama_lengkap") // dengan gelar, untuk penandatangan
+  jabatan        String?
+  pangkat        String?
+  golongan       String?
+  skpdId         Int?     @map("skpd_id")
+  // profiles.user_id SIAPTUBA = users.siaptuba_id; identitas penandatangan pemeriksa
+  siaptubaUserId String?  @map("siaptuba_user_id")
+  dummy          Boolean  @default(false)
+  sinkronAt      DateTime @map("sinkron_at") @db.Timestamptz
+
+  skpd Skpd? @relation(fields: [skpdId], references: [id])
+
+  @@index([skpdId])
+  @@index([siaptubaUserId])
+  @@map("pegawai")
+}
+
+// ------------------------------------------------------------------ PRA-RKA
+// Alur: SKPD menyusun -> BAPPERIDA -> BPKAD -> disetujui -> SKPD input ke SIPD.
+
+enum PraRkaStatus {
+  DRAFT
+  DIAJUKAN_KABID // menunggu persetujuan Kepala Bidang (D44)
+  DIAJUKAN_KADIS // menunggu persetujuan Kepala SKPD, lalu diteruskan ke BAPPERIDA
+  DIAJUKAN_BAPPERIDA
+  DIAJUKAN_BPKAD
+  REVISI // dikembalikan pemeriksa, dapat diedit SKPD lalu diajukan ulang
+  DISETUJUI
+
+  @@map("pra_rka_status")
+}
+
+enum PracekStatus {
+  BELUM
+  ANTRE
+  PROSES
+  SELESAI
+  GAGAL
+
+  @@map("pracek_status")
+}
+
+model PraRka {
+  id                String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tahun             Int
+  skpdId            Int          @map("skpd_id")
+  // bidang penyusun; null = PRA-RKA sebelum ada bidang (terlihat oleh pembuat & kepala SKPD)
+  bidangId          Int?         @map("bidang_id")
+  subKegiatanKode   String       @map("sub_kegiatan_kode")
+  // snapshot nomenklatur saat disusun: urusan..sub kegiatan {kode, uraian}
+  hierarki          Json
+  sumberDanaKode    String?      @map("sumber_dana_kode")
+  lokasi            String?
+  waktuMulai        Int?         @map("waktu_mulai") // bulan 1-12
+  waktuSelesai      Int?         @map("waktu_selesai")
+  kelompokSasaran   String?      @map("kelompok_sasaran")
+  alokasiSebelum    BigInt?      @map("alokasi_sebelum") // tahun-1
+  alokasiBerikut    BigInt?      @map("alokasi_berikut") // tahun+1 (prakiraan maju)
+  // indikator: keluaran dari master Kepmendagri (terkunci), lainnya manual (Renstra/Renja)
+  capaianTolokUkur  String?      @map("capaian_tolok_ukur")
+  capaianTarget     String?      @map("capaian_target")
+  keluaranTolokUkur String       @map("keluaran_tolok_ukur")
+  keluaranSatuan    String       @map("keluaran_satuan")
+  keluaranTarget    Decimal?     @map("keluaran_target") @db.Decimal(18, 2)
+  hasilTolokUkur    String?      @map("hasil_tolok_ukur")
+  hasilTarget       String?      @map("hasil_target")
+  keterangan        String?
+  penandatanganNip  String?      @map("penandatangan_nip")
+  totalAnggaran     BigInt       @default(0) @map("total_anggaran")
+  status            PraRkaStatus @default(DRAFT)
+  versi             Int          @default(0) // naik setiap diajukan
+  pracekStatus      PracekStatus @default(BELUM) @map("pracek_status")
+  pracek            Json? // {temuan, cakupan, skor, versi_mesin}
+  pracekAt          DateTime?    @map("pracek_at") @db.Timestamptz
+  dibuatOlehId      String       @map("dibuat_oleh") @db.Uuid
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz
+  diajukanAt        DateTime?    @map("diajukan_at") @db.Timestamptz
+  // pertama kali diteruskan Kepala SKPD ke pemeriksa: sejak itu terlihat oleh BAPPERIDA/BPKAD
+  sampaiPemeriksaAt DateTime?    @map("sampai_pemeriksa_at") @db.Timestamptz
+
+  skpd        Skpd                @relation(fields: [skpdId], references: [id])
+  bidang      Bidang?             @relation(fields: [bidangId], references: [id])
+  dibuatOleh  User                @relation(fields: [dibuatOlehId], references: [id])
+  rincian     PraRkaRincian[]
+  riwayat     PraRkaRiwayat[]
+  tandaTangan PraRkaTandaTangan[]
+  notifikasi  NotifikasiOutbox[]
+  pencocokan  PencocokanSipd[]
+  versiList   PraRkaVersi[]
+  catatan     PraRkaCatatan[]
+
+  @@unique([tahun, skpdId, subKegiatanKode])
+  @@index([status])
+  @@index([bidangId])
+  @@map("pra_rka")
+}
+
+model PraRkaRincian {
+  id             String  @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  praRkaId       String  @map("pra_rka_id") @db.Uuid
+  urutan         Int
+  rekeningKode   String  @map("rekening_kode")
+  kelompok       String? // judul paket [ # ]
+  subKelompok    String? @map("sub_kelompok") // [ - ]
+  uraian         String
+  spesifikasi    String?
+  // koefisien: [{volume, satuan}], mis. 3 Orang x 12 Bulan
+  koefisien      Json
+  volume         Decimal @db.Decimal(18, 4)
+  satuan         String
+  harga          BigInt
+  ppnPersen      Decimal @default(0) @map("ppn_persen") @db.Decimal(5, 2)
+  jumlah         BigInt
+  sumberDanaKode String? @map("sumber_dana_kode")
+
+  praRka PraRka @relation(fields: [praRkaId], references: [id], onDelete: Cascade)
+
+  @@index([praRkaId, urutan])
+  @@map("pra_rka_rincian")
+}
+
+model PraRkaRiwayat {
+  id        String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  praRkaId  String        @map("pra_rka_id") @db.Uuid
+  aksi      String // buat | ajukan | setujui | kembalikan
+  dari      PraRkaStatus?
+  ke        PraRkaStatus
+  versi     Int
+  catatan   String?
+  actorId   String        @map("actor_id") @db.Uuid
+  createdAt DateTime      @default(now()) @map("created_at") @db.Timestamptz
+
+  praRka      PraRka             @relation(fields: [praRkaId], references: [id], onDelete: Cascade)
+  actor       User               @relation(fields: [actorId], references: [id])
+  tandaTangan PraRkaTandaTangan?
+
+  @@index([praRkaId, createdAt])
+  @@map("pra_rka_riwayat")
+}
+
+// Tanda tangan elektronik tidak tersertifikasi (goresan kanvas) pada pengajuan
+// (Kepala SKPD) dan persetujuan (BAPPERIDA, BPKAD). Mengikat versi isian lewat
+// SHA-256 snapshot versi; TTE BSrE menyusul.
+model PraRkaTandaTangan {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  praRkaId       String   @map("pra_rka_id") @db.Uuid
+  riwayatId      String   @unique @map("riwayat_id") @db.Uuid
+  tahap          String // SKPD | BAPPERIDA | BPKAD
+  versi          Int
+  nama           String
+  nip            String?
+  jabatan        String?
+  gambar         Bytes // PNG
+  gambarSha256   String   @map("gambar_sha256")
+  snapshotSha256 String   @map("snapshot_sha256")
+  actorId        String   @map("actor_id") @db.Uuid // akun yang merekam
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  praRka  PraRka        @relation(fields: [praRkaId], references: [id], onDelete: Cascade)
+  riwayat PraRkaRiwayat @relation(fields: [riwayatId], references: [id], onDelete: Cascade)
+  actor   User          @relation(fields: [actorId], references: [id])
+
+  @@index([praRkaId, versi])
+  @@map("pra_rka_tanda_tangan")
+}
+
+model PraRkaVersi {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  praRkaId  String   @map("pra_rka_id") @db.Uuid
+  versi     Int
+  snapshot  Json // isian lengkap saat diajukan, untuk membandingkan antar revisi
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  praRka PraRka @relation(fields: [praRkaId], references: [id], onDelete: Cascade)
+
+  @@unique([praRkaId, versi])
+  @@map("pra_rka_versi")
+}
+
+model PraRkaCatatan {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  praRkaId  String   @map("pra_rka_id") @db.Uuid
+  versi     Int
+  tahap     String // BAPPERIDA | BPKAD
+  // bagian yang dikomentari: umum | header | indikator | rincian:<id>
+  target    String
+  isi       String
+  selesai   Boolean  @default(false)
+  actorId   String   @map("actor_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  praRka PraRka @relation(fields: [praRkaId], references: [id], onDelete: Cascade)
+  actor  User   @relation(fields: [actorId], references: [id])
+
+  @@index([praRkaId, versi])
+  @@map("pra_rka_catatan")
+}
+
+enum NotifikasiStatus {
+  ANTRE
+  TERKIRIM
+  GAGAL // percobaan habis
+  DILEWATI // tidak ada penerima bertaut akun SIAPTUBA
+
+  @@map("notifikasi_status")
+}
+
+// Outbox notifikasi push lewat SIAPTUBA. Ditulis dalam transaksi aksi agar tidak
+// ada notifikasi hilang/ganda; dikirim worker dengan HMAC + percobaan ulang.
+// id dipakai sebagai event_id (idempotensi di SIAPTUBA).
+model NotifikasiOutbox {
+  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  event        String // pra_rka.diajukan | pra_rka.disetujui | pra_rka.dikembalikan | ...
+  praRkaId     String?          @map("pra_rka_id") @db.Uuid
+  judul        String
+  isi          String
+  url          String?
+  penerima     Json // users.siaptuba_id penerima
+  data         Json?
+  status       NotifikasiStatus @default(ANTRE)
+  percobaan    Int              @default(0)
+  berikutnyaAt DateTime         @default(now()) @map("berikutnya_at") @db.Timestamptz
+  galat        String?
+  hasil        Json?
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  terkirimAt   DateTime?        @map("terkirim_at") @db.Timestamptz
+
+  praRka PraRka? @relation(fields: [praRkaId], references: [id], onDelete: SetNull)
+
+  @@index([status, berikutnyaAt])
+  @@map("notifikasi_outbox")
+}
+
+enum PencocokanStatus {
+  ANTRE
+  PROSES
+  SESUAI
+  TIDAK_SESUAI
+  GAGAL
+
+  @@map("pencocokan_status")
+}
+
+// Pencocokan cetakan RKA SIPD (diunggah operator SKPD) dengan PRA-RKA yang
+// sudah disetujui BPKAD. Diproses worker: ekstraksi profil RKA lalu bandingkan.
+model PencocokanSipd {
+  id           String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  praRkaId     String           @map("pra_rka_id") @db.Uuid
+  versi        Int // versi PRA-RKA yang disetujui saat diunggah
+  fileName     String           @map("file_name")
+  filePath     String           @map("file_path")
+  sha256       String
+  fileSize     Int              @map("file_size")
+  status       PencocokanStatus @default(ANTRE)
+  hasil        Json? // {selisih: [...], ringkasan: {...}, ekstraksi: {...}}
+  galat        String?
+  uploadedById String           @map("uploaded_by_id") @db.Uuid
+  createdAt    DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  selesaiAt    DateTime?        @map("selesai_at") @db.Timestamptz
+
+  praRka     PraRka @relation(fields: [praRkaId], references: [id], onDelete: Cascade)
+  uploadedBy User   @relation(fields: [uploadedById], references: [id])
+
+  @@index([praRkaId, createdAt])
+  @@index([status, createdAt])
+  @@map("pencocokan_sipd")
 }

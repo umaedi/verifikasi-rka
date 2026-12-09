@@ -1,98 +1,178 @@
-import { ArrowRight, FileUp } from "lucide-react";
+import { ArrowRight, FilePlus2 } from "lucide-react";
 import Link from "next/link";
-import { Badge, Card, Empty, PageHeader, StatCard } from "@/components/ui";
+import { TabelPraRka } from "@/components/pra-rka/TabelPraRka";
+import { Card, PageHeader, StatCard } from "@/components/ui";
+import type { PraRkaStatus } from "@/generated/prisma/enums";
 import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { STATUS_DOKUMEN, waktu } from "@/lib/format";
-import { LANGKAH } from "@/lib/progress";
+import { rupiah } from "@/lib/format";
+import { ringkasPagu } from "@/lib/pagu";
+import { lingkupDaftar, TAHUN_PRA_RKA } from "@/lib/praRka";
 
 export const metadata = { title: "Beranda" };
 
+const PERLU: Record<
+  string,
+  { status: PraRkaStatus[]; judul: string; kosong: string }
+> = {
+  operator_skpd: {
+    status: ["REVISI", "DRAFT"],
+    judul: "Perlu dilengkapi / direvisi",
+    kosong: "Tidak ada PRA-RKA yang menunggu tindakan Anda.",
+  },
+  kepala_bidang: {
+    status: ["DIAJUKAN_KABID"],
+    judul: "Menunggu persetujuan Anda",
+    kosong: "Tidak ada PRA-RKA bidang yang menunggu persetujuan.",
+  },
+  kepala_skpd: {
+    status: ["DIAJUKAN_KADIS"],
+    judul: "Menunggu persetujuan Anda",
+    kosong: "Tidak ada PRA-RKA yang menunggu persetujuan.",
+  },
+  verifikator_bapperida: {
+    status: ["DIAJUKAN_BAPPERIDA"],
+    judul: "Menunggu pemeriksaan BAPPERIDA",
+    kosong: "Tidak ada antrean pemeriksaan.",
+  },
+  verifikator_bpkad: {
+    status: ["DIAJUKAN_BPKAD"],
+    judul: "Menunggu pemeriksaan BPKAD",
+    kosong: "Tidak ada antrean pemeriksaan.",
+  },
+  admin: {
+    status: [
+      "DIAJUKAN_KABID",
+      "DIAJUKAN_KADIS",
+      "DIAJUKAN_BAPPERIDA",
+      "DIAJUKAN_BPKAD",
+    ],
+    judul: "Sedang dalam persetujuan",
+    kosong: "Tidak ada PRA-RKA yang sedang dalam persetujuan.",
+  },
+};
+
 export default async function Beranda() {
   const user = await requireUser();
-  const [docs, agg, total] = await Promise.all([
-    prisma.document.findMany({
-      orderBy: { createdAt: "desc" },
-      take: 50,
-      include: { uploadedBy: { select: { nama: true } } },
+  const lingkup = { tahun: TAHUN_PRA_RKA, ...lingkupDaftar(user) };
+  const perlu = PERLU[user.role];
+  const [hitung, total, antrean] = await Promise.all([
+    prisma.praRka.groupBy({
+      by: ["status"],
+      where: lingkup,
+      _count: { _all: true },
     }),
-    prisma.document.aggregate({
-      where: { skor: { not: null } },
-      _avg: { skor: true },
-      _sum: { jumlahE: true },
-      _count: true,
+    prisma.praRka.aggregate({
+      where: { ...lingkup, status: "DISETUJUI" },
+      _sum: { totalAnggaran: true },
     }),
-    prisma.document.count(),
+    prisma.praRka.findMany({
+      where: { ...lingkup, status: { in: perlu.status } },
+      orderBy: { updatedAt: "asc" },
+      take: 20,
+      include: {
+        skpd: { select: { nama: true } },
+        bidang: { select: { nama: true } },
+      },
+    }),
   ]);
-
+  // angka pagu di lingkungan SKPD hanya untuk Kepala SKPD (D48)
+  const pagu =
+    user.role === "kepala_skpd" && user.skpdId
+      ? await ringkasPagu(TAHUN_PRA_RKA, user.skpdId)
+      : null;
+  const n = (s: PraRkaStatus[]) =>
+    hitung
+      .filter((h) => s.includes(h.status))
+      .reduce((a, h) => a + h._count._all, 0);
   return (
     <>
       <PageHeader
         title={`Selamat datang, ${user.nama.split(" ")[0]}`}
-        subtitle="Pantau hasil verifikasi DPPA/RKA-SKPD terhadap kodefikasi dan nomenklatur Kepmendagri."
-        action={<Link href="/unggah" className="btn btn-primary"><FileUp size={16} /> Unggah dokumen</Link>}
+        subtitle={`Penyusunan dan persetujuan PRA-RKA Tahun Anggaran ${TAHUN_PRA_RKA}: bidang → Kepala Bidang → Kepala SKPD → BAPPERIDA → BPKAD → SIPD.`}
+        action={
+          user.role === "operator_skpd" && (
+            <Link href="/pra-rka/baru" className="btn btn-primary">
+              <FilePlus2 size={16} /> Susun PRA-RKA
+            </Link>
+          )
+        }
       />
-
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Dokumen diunggah" value={total} />
-        <StatCard label="Selesai diverifikasi" value={agg._count} />
-        <StatCard label="Rata-rata skor" value={agg._avg.skor ? Math.round(agg._avg.skor) : "-"} />
-        <StatCard label="Total temuan Error" value={agg._sum.jumlahE ?? 0} />
+      <div className="mb-6 grid gap-4 sm:grid-cols-3">
+        <StatCard label="Draft / revisi" value={n(["DRAFT", "REVISI"])} />
+        <StatCard
+          label="Persetujuan SKPD"
+          value={n(["DIAJUKAN_KABID", "DIAJUKAN_KADIS"])}
+        />
+        <StatCard
+          label="Diperiksa BAPPERIDA"
+          value={n(["DIAJUKAN_BAPPERIDA"])}
+        />
+        <StatCard label="Diperiksa BPKAD" value={n(["DIAJUKAN_BPKAD"])} />
+        <StatCard label="Disetujui" value={n(["DISETUJUI"])} />
+        <StatCard
+          label="Anggaran disetujui"
+          value={rupiah(total._sum.totalAnggaran ?? 0)}
+        />
       </div>
-
-      {total === 0 && (
-        <Card title="Mulai dari sini" className="mb-6">
-          <ol className="grid gap-4 md:grid-cols-5">
-            {LANGKAH.map((l, i) => (
-              <li key={l.kode}>
-                <p className="font-semibold text-heading">{i + 1}. {l.label}</p>
-                <p className="text-xs">{l.penjelasan}</p>
-              </li>
-            ))}
-          </ol>
-          <Link href="/cara-kerja" className="mt-4 inline-flex items-center gap-1 font-semibold text-primary">
-            Pelajari cara kerja verifikasi <ArrowRight size={14} />
-          </Link>
-        </Card>
+      {pagu && (
+        <div
+          className={`mb-6 flex flex-wrap items-center gap-x-6 gap-y-1 rounded-lg px-5 py-3 text-sm ${pagu.paguSkpd == null ? "bg-warning-soft text-warning-ink" : pagu.diteruskan > pagu.paguSkpd ? "bg-danger-soft text-danger-ink" : "card"}`}
+        >
+          {pagu.paguSkpd == null ? (
+            <span>
+              Pagu SKPD {TAHUN_PRA_RKA} belum ditetapkan BAPPERIDA; bidang belum
+              dapat menyusun PRA-RKA.
+            </span>
+          ) : (
+            <>
+              <span>
+                <span className="text-muted">Pagu SKPD</span>{" "}
+                <b className="text-heading">{rupiah(pagu.paguSkpd)}</b>
+              </span>
+              <span>
+                <span className="text-muted">Sudah diteruskan</span>{" "}
+                <b className="text-heading">{rupiah(pagu.diteruskan)}</b>
+              </span>
+              <span>
+                <span className="text-muted">Dalam proses</span>{" "}
+                <b className="text-heading">{rupiah(pagu.proses)}</b>
+              </span>
+              <span>
+                <span className="text-muted">Sisa</span>{" "}
+                <b
+                  className={
+                    pagu.diteruskan > pagu.paguSkpd
+                      ? "text-danger-ink"
+                      : "text-success-ink"
+                  }
+                >
+                  {rupiah(pagu.paguSkpd - pagu.diteruskan)}
+                </b>
+              </span>
+              <Link
+                href="/pagu-skpd"
+                className="ml-auto text-primary hover:underline"
+              >
+                Rincian per bidang →
+              </Link>
+            </>
+          )}
+        </div>
       )}
-
-      <Card title="Dokumen terbaru" bodyClass="overflow-x-auto">
-        {docs.length === 0 ? (
-          <Empty>Belum ada dokumen. Unggah DPPA/RKA pertama Anda.</Empty>
-        ) : (
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>Dokumen</th><th>Sub kegiatan</th><th>Status</th><th className="text-right">Skor</th>
-                <th className="text-center">E</th><th className="text-center">W</th><th className="text-center">I</th>
-                <th>Diunggah</th>
-              </tr>
-            </thead>
-            <tbody>
-              {docs.map((d) => {
-                const st = STATUS_DOKUMEN[d.status];
-                return (
-                  <tr key={d.id}>
-                    <td className="min-w-[220px]">
-                      <Link href={`/dokumen/${d.id}`} className="font-semibold text-primary hover:underline">{d.fileName}</Link>
-                      <p className="text-xs text-muted">{d.jenis} TA {d.tahunAnggaran}{d.skpd ? ` · ${d.skpd}` : ""}</p>
-                    </td>
-                    <td className="min-w-[200px] text-xs">
-                      {d.subKegiatanKode && <span className="font-mono text-heading">{d.subKegiatanKode}</span>}
-                      <p className="line-clamp-2">{d.subKegiatanUraian ?? "-"}</p>
-                    </td>
-                    <td><Badge tone={st.tone}>{st.label}</Badge></td>
-                    <td className="text-right font-semibold text-heading">{d.skor ?? "-"}</td>
-                    <td className="text-center text-danger-ink">{d.skor !== null ? d.jumlahE : ""}</td>
-                    <td className="text-center text-warning-ink">{d.skor !== null ? d.jumlahW : ""}</td>
-                    <td className="text-center text-info-ink">{d.skor !== null ? d.jumlahI : ""}</td>
-                    <td className="text-xs whitespace-nowrap">{d.uploadedBy.nama}<br /><span className="text-muted">{waktu(d.createdAt)}</span></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
+      <Card
+        title={perlu.judul}
+        action={
+          <Link
+            href="/pra-rka"
+            className="inline-flex items-center gap-1 text-sm font-semibold text-primary"
+          >
+            Semua PRA-RKA <ArrowRight size={14} />
+          </Link>
+        }
+        bodyClass="overflow-x-auto"
+      >
+        <TabelPraRka rows={antrean} kosong={perlu.kosong} />
       </Card>
     </>
   );

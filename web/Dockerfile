@@ -7,9 +7,10 @@ FROM node:22-alpine AS build
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-# prisma generate tidak terhubung ke database; URL ini hanya memenuhi prisma.config.ts.
+# prisma generate & next build tidak terhubung ke database; URL dummy ini hanya memenuhi
+# prisma.config.ts dan pemeriksaan env saat modul dimuat (berlaku untuk kedua perintah).
 # next build butuh akses internet untuk mengunduh font Public Sans (next/font/google).
-RUN DATABASE_URL=postgresql://build:build@localhost:5432/build npx prisma generate && npx next build
+RUN export DATABASE_URL=postgresql://build:build@localhost:5432/build && npx prisma generate && npx next build
 
 FROM node:22-alpine
 WORKDIR /app

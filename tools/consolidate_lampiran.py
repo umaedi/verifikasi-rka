@@ -62,6 +62,8 @@ MASTER_FIELDS = [
     "sumber_dokumen", "sumber_halaman", "halaman_penonaktifan",
     "tahun_penonaktifan", "bukti_status", "confidence", "status_validasi",
     "verified_by", "verified_at", "catatan",
+    # paragraf penjelasan di bawah uraian ("Digunakan untuk mencatat ..."), versi terakhir yang memuatnya
+    "keterangan",
 ]
 
 HISTORY_FIELDS = [
@@ -230,7 +232,8 @@ def build_section(manifest, section):
                                 "sampai": "", "bukti": "", "bukti_doc": "",
                                 "bukti_page": "", "tahun_pen": "",
                                 "last_doc": d, "last_short": d["short"],
-                                "drop_short": ""}
+                                "drop_short": "", "ket": ""}
+                    st = state[k]
                 else:
                     st["row"] = r
                     st["last_doc"] = d
@@ -243,6 +246,10 @@ def build_section(manifest, section):
                         st["bukti_doc"] = ""
                         st["bukti_page"] = ""
                         st["tahun_pen"] = ""
+                # perubahan kadang hanya mencantumkan uraian: keterangan lama dipertahankan
+                ket = re.sub(r"\s+", " ", field(r, "keterangan")).strip()
+                if ket:
+                    st["ket"] = ket
                 history.append({
                     "kode": field(r, "kode"), "versi": d["id"], "short": d["short"],
                     "level": field(r, "level"), "uraian": field(r, "uraian"),
@@ -348,6 +355,7 @@ def build_section(manifest, section):
             "verified_by": "",
             "verified_at": "",
             "catatan": "; ".join(catatan),
+            "keterangan": st.get("ket", ""),
         })
 
     return {
@@ -382,13 +390,13 @@ def write_sqlite(path, results):
                 berlaku_mulai TEXT, berlaku_sampai TEXT, sumber_dokumen TEXT,
                 sumber_halaman INTEGER, halaman_penonaktifan INTEGER,
                 tahun_penonaktifan TEXT, bukti_status TEXT, confidence REAL, status_validasi TEXT,
-                verified_by TEXT, verified_at TEXT, catatan TEXT
+                verified_by TEXT, verified_at TEXT, catatan TEXT, keterangan TEXT
             )
         """)
         cur.execute(f"CREATE INDEX idx_{table}_status ON master_{table}(status)")
         cur.execute(f"CREATE INDEX idx_{table}_uraian ON master_{table}(uraian)")
         cur.executemany(
-            f"INSERT INTO master_{table} VALUES (" + ",".join("?" * 26) + ")",
+            f"INSERT INTO master_{table} VALUES (" + ",".join("?" * (len(MASTER_FIELDS) - 1)) + ")",
             [[r.get(k) for k in MASTER_FIELDS[1:]] for r in res["master"]],
         )
         cur.execute(f"""

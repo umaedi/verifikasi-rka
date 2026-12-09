@@ -148,6 +148,12 @@ def status_pada(row, tgl):
 
 
 # ------------------------------------------------------------------ validasi
+def loc_item(it, kolom):
+    """Lokasi temuan satu item; ref menunjuk kolom isian bila item berasal dari PRA-RKA."""
+    return {"halaman": it["halaman"], "baris": it["uraian"],
+            "ref": f"{it['ref']}:{kolom}" if it.get("ref") else None}
+
+
 class Temuan(list):
     def add(self, rule, sev, pesan, lokasi=None, kode="", diharapkan="", aktual="", rujukan="",
             master=False):
@@ -157,6 +163,7 @@ class Temuan(list):
         self.append({"rule_id": rule, "severity": sev, "pesan": pesan,
                      "halaman": (lokasi or {}).get("halaman", ""),
                      "baris": (lokasi or {}).get("baris", ""), "kode": kode,
+                     "ref": (lokasi or {}).get("ref") or "",
                      "diharapkan": diharapkan, "aktual": aktual, "rujukan": rujukan,
                      "master_provisional": master is not False and
                      (master is None or master["status_validasi"] != "verified"),
@@ -271,7 +278,7 @@ def validate(doc, mst, kamus, tgl_acuan):
                 if re.search(r"\b%s\b" % re.escape(salah), teks):
                     T.add("VR-06", "W", f"Kemungkinan salah ketik pada {fld} item: "
                           f"\"{salah}\" → \"{benar}\".",
-                          {"halaman": it["halaman"], "baris": it["uraian"]}, it["rekening"],
+                          loc_item(it, fld), it["rekening"],
                           diharapkan=benar, aktual=salah, rujukan="Kamus salah ketik")
 
     # VR-07 sumber dana
@@ -332,7 +339,7 @@ def validate(doc, mst, kamus, tgl_acuan):
             exp = round(v["volume"] * v["harga"] * (1 + (v["ppn_persen"] or 0) / 100))
             if abs(exp - v["jumlah"]) > 1:
                 T.add("VR-11", "E", f"Jumlah item ({s}) ≠ koefisien × harga × (1+PPN).",
-                      {"halaman": it["halaman"], "baris": it["uraian"]}, it["rekening"],
+                      loc_item(it, "harga"), it["rekening"],
                       diharapkan=fmt_rp(exp), aktual=fmt_rp(v["jumlah"]))
 
     # VR-12 rekap berjenjang
@@ -378,11 +385,12 @@ def validate(doc, mst, kamus, tgl_acuan):
         a, b = (it.get("sebelum") or {}).get("jumlah"), (it.get("setelah") or {}).get("jumlah")
         if None not in (a, b, it["selisih"]) and b - a != it["selisih"]:
             T.add("VR-13", "E", "Selisih item ≠ setelah − sebelum.",
-                  {"halaman": it["halaman"], "baris": it["uraian"]}, it["rekening"],
+                  loc_item(it, "harga"), it["rekening"],
                   diharapkan=fmt_rp(b - a), aktual=fmt_rp(it["selisih"]))
 
     # VR-14 rencana realisasi bulanan
-    tanpa_realisasi = ("tidak berlaku: RKA tidak memuat rencana realisasi" if doc.get("jenis") == "RKA"
+    tanpa_realisasi = (f"tidak berlaku: {doc['jenis']} tidak memuat rencana realisasi"
+                       if doc.get("jenis") in ("RKA", "PRA-RKA")
                        else "tidak dievaluasi: tabel rencana realisasi tidak ditemukan")
     ev["VR-14"] = "dievaluasi" if doc["realisasi"] else tanpa_realisasi
     if doc["realisasi"]:
@@ -406,7 +414,7 @@ def validate(doc, mst, kamus, tgl_acuan):
                json.dumps(it.get("setelah"), sort_keys=True))
         if key in seen:
             T.add("VR-15", "W", "Item duplikat (rekening, uraian, spesifikasi, dan nilai identik).",
-                  {"halaman": it["halaman"], "baris": it["uraian"]}, it["rekening"])
+                  loc_item(it, "uraian"), it["rekening"])
         seen[key] = it
 
     # VR-16 .. VR-19 kewajaran
@@ -425,7 +433,7 @@ def validate(doc, mst, kamus, tgl_acuan):
         nama = (m["uraian"] if m else rek_nama.get(kode, "")).lower()
         return not nama.startswith(tuple(bukan_ppn["uraian_rekening"]))
     for it in doc["item"]:
-        loc = {"halaman": it["halaman"], "baris": it["uraian"]}
+        loc = loc_item(it, "spesifikasi")
         sp = it.get("spesifikasi")
         if it["rekening"].startswith(tuple(spek["dikecualikan"])):
             pass  # belanja pegawai, hibah, bansos: item memang tanpa spesifikasi
@@ -439,13 +447,13 @@ def validate(doc, mst, kamus, tgl_acuan):
         if ppn == 0 and objek_ppn(it["rekening"]):
             T.add("VR-17", "W", "PPN 0% pada belanja jasa pihak ketiga, padahal SSH belum termasuk PPN. "
                   "Anggarkan PPN bila penyedia PKP, atau lampirkan dasar pembebasan.",
-                  loc, it["rekening"], aktual="0%", rujukan="Ketentuan perpajakan (PPN)")
+                  loc_item(it, "ppn"), it["rekening"], aktual="0%", rujukan="Ketentuan perpajakan (PPN)")
         teks = f"{it['uraian']} {sp or ''}".lower()
         hit = [k for k in kamus["uraian_tidak_lazim"]["kata_kunci"] if k in teks]
         if hit:
             T.add("VR-18", "W", f"Uraian \"{it['uraian']}\" tidak lazim untuk objek "
                   f"\"{rek_nama.get(it['rekening'], it['rekening'])}\" (kata kunci: {', '.join(hit)}).",
-                  loc, it["rekening"], aktual=it["uraian"], rujukan="Kamus internal VR-18")
+                  loc_item(it, "uraian"), it["rekening"], aktual=it["uraian"], rujukan="Kamus internal VR-18")
     waktu = h.get("Waktu Pelaksanaan", {}).get("nilai", "").lower()
     bulan_ada = [b for b in BULAN if b in waktu]
     if doc["realisasi"]:

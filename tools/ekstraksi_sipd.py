@@ -147,12 +147,17 @@ class Sel:
         return (self.x0 + self.x1) / 2
 
 
+HURUF_MAKS = 30  # pt; isi cetakan SIPD 6–14 pt
+
+
 def tabel_halaman(pdf):
     """[(no_halaman, rows)] semua tabel bergaris; rows = [[Sel]] tanpa sel gabungan (None).
     Grid sel SIPD tidak selalu sejajar antar baris, jadi sel dipetakan ke kolom lewat
     posisi horizontalnya, bukan nomor kolom grid."""
     out = []
     for i, page in enumerate(pdf.pages):
+        # huruf sangat besar = tanda air/stempel (mis. "DRAF PRA-RKA"), bukan isi sel
+        page = page.filter(lambda o: o.get("object_type") != "char" or o.get("size", 0) < HURUF_MAKS)
         for t in sorted(page.find_tables(), key=lambda t: t.bbox[1]):
             rows = []
             for row, teks in zip(t.rows, t.extract()):
@@ -227,13 +232,17 @@ TOLAK_RE = re.compile(r"^To[lk][ao]k Ukur")
 def extract_indikator(tabel, doc):
     """Tabel indikator: rentang kolom tolak ukur & target diambil dari baris judul kolom."""
     for pno, rows in tabel:
-        hdr = next((i for i, r in enumerate(rows) if sum(1 for c in r if TOLAK_RE.match(c.teks)) == 2), None)
+        # perubahan: dua set (Sebelum/Sesudah); murni: satu set
+        hdr = next((i for i, r in enumerate(rows) if sum(1 for c in r if TOLAK_RE.match(c.teks)) in (1, 2)
+                    and any(c.teks.startswith("Target") for c in r)), None)
         if hdr is None:
             continue
         tu = sorted([(c.x0, c.x1) for c in rows[hdr] if TOLAK_RE.match(c.teks)])
         tg = sorted([(c.x0, c.x1) for c in rows[hdr] if c.teks.startswith("Target")])
-        if len(tg) != 2:
+        if len(tg) != len(tu):
             raise EkstraksiError(f"Tabel indikator hal. {pno}: kolom Target tidak lengkap.")
+        if len(tu) == 1:  # murni: hanya kondisi "setelah"
+            tu, tg = [None, tu[0]], [None, tg[0]]
         for r in rows[hdr + 1:]:
             if not r:
                 continue
@@ -241,7 +250,7 @@ def extract_indikator(tabel, doc):
             level = next((lv for lv in LEVEL_IND if label.lower().startswith(lv)), None)
             if level is None:
                 continue
-            val = lambda rg: re.sub(r"^:\s*", "", sel(_di(r, rg)))  # noqa: E731  (RKA: ": Jumlah ...")
+            val = lambda rg: None if rg is None else re.sub(r"^:\s*", "", sel(_di(r, rg)))  # noqa: E731  (RKA: ": Jumlah ...")
             doc["indikator"].append({
                 "label": label, "level": level, "halaman": pno,
                 "tu_sebelum": val(tu[0]), "target_sebelum": val(tg[0]),
@@ -258,9 +267,13 @@ NAMA_KOLOM = {"Koefisien": "koefisien", "Satuan": "satuan", "Harga": "harga", "P
 
 
 def _kolom_belanja(rows):
-    """Cari baris judul kolom (Koefisien..Jumlah dua kali) -> (idx_baris, peta rentang x)."""
+    """Cari baris judul kolom -> (idx_baris, peta rentang x). Perubahan/DPA: Koefisien..Jumlah
+    dua kali (sebelum/setelah) + Bertambah; RKA murni: satu set, Jumlah di baris judul atas."""
     for i, r in enumerate(rows):
-        if sum(1 for c in r if c.teks.startswith("Koefisien")) != 2:
+        n = sum(1 for c in r if c.teks.startswith("Koefisien"))
+        if n == 1:
+            return i, _kolom_murni(rows, i)
+        if n != 2:
             continue
         peta = {"sebelum": {}, "setelah": {}}
         for c in sorted(r, key=lambda c: c.x0):
@@ -285,6 +298,30 @@ def _kolom_belanja(rows):
     return None, None
 
 
+def _kolom_murni(rows, i):
+    setelah = {}
+    for c in rows[i]:
+        for awal, nama in NAMA_KOLOM.items():
+            if c.teks.startswith(awal) and nama not in setelah:
+                setelah[nama] = (c.x0, c.x1)
+    atas = [c for k in range(i) for c in rows[k]]
+    kode = next((c for c in atas if c.teks.startswith("Kode Rekening")), None)
+    uraian = next((c for c in atas if c.teks.startswith("Uraian")), None)
+    if "jumlah" not in setelah:
+        jml = next((c for c in reversed(atas) if c.teks.startswith("Jumlah")), None)
+        if jml:
+            setelah["jumlah"] = (jml.x0, jml.x1)
+    if set(setelah) != set(NAMA_KOLOM.values()):
+        raise EkstraksiError(f"Judul kolom rincian belanja tidak lengkap: {sorted(setelah)}.")
+    if not (kode and uraian):
+        raise EkstraksiError("Judul kolom Kode Rekening / Uraian pada rincian belanja tidak ditemukan.")
+    return {"sebelum": None, "setelah": setelah, "selisih": None,
+            "kode": (kode.x0 - 1, uraian.x0), "uraian": (uraian.x0, min(setelah["koefisien"][0], uraian.x1))}
+
+
+TOTAL_RE = re.compile(r"^Jumlah( Anggaran Sub Kegiatan)?\s*(Sebelum\s*)?:?$")
+
+
 def extract_belanja(tabel, doc):
     peta = None
     pending = None  # baris item yang terpotong pergantian halaman (uraian tanpa angka)
@@ -299,8 +336,10 @@ def extract_belanja(tabel, doc):
         for urut, r in enumerate(rows):
             kode, ur = sel(_di(r, peta["kode"], kiri=True)), _di(r, peta["uraian"], kiri=True)
             pos = {"halaman": pno, "baris": urut}
-            jml = {s: rupiah(_di(r, peta[s]["jumlah"])) for s in ("sebelum", "setelah")}
-            if any(c.teks.startswith("Jumlah Anggaran Sub Kegiatan") for c in r):
+            jml = {s: rupiah(_di(r, peta[s]["jumlah"])) if peta[s] else None for s in ("sebelum", "setelah")}
+            murni = peta["sebelum"] is None
+            if any(c.teks.startswith("Jumlah Anggaran Sub Kegiatan") or (murni and TOTAL_RE.match(c.teks)) for c in r):
+                doc["murni"] = murni
                 doc["total"].update({"sub_kegiatan_sebelum": jml["sebelum"],
                                      "sub_kegiatan_setelah": jml["setelah"], "halaman": pno})
                 peta = None
@@ -308,7 +347,7 @@ def extract_belanja(tabel, doc):
             if REK_RE.match(kode):
                 doc["rekening"].append({"kode": kode, "uraian": sel(ur), **pos,
                                         "sebelum": jml["sebelum"], "setelah": jml["setelah"],
-                                        "selisih": rupiah(_di(r, peta["selisih"]))})
+                                        "selisih": rupiah(_di(r, peta["selisih"])) if peta["selisih"] else None})
                 continue
             baris = [ln.strip() for ln in ur.split("\n") if ln.strip()]
             if not baris:
@@ -321,7 +360,7 @@ def extract_belanja(tabel, doc):
                     if m:
                         doc["sumber_dana_rincian"].append({"nilai": m.group(1).strip(), **pos})
                 continue
-            ada_angka = any(sel(_di(r, peta[s][k])) for s in ("sebelum", "setelah")
+            ada_angka = any(sel(_di(r, peta[s][k])) for s in ("sebelum", "setelah") if peta[s]
                             for k in ("koefisien", "harga", "jumlah"))
             if not ada_angka:
                 pending = {"baris": baris}
@@ -332,9 +371,12 @@ def extract_belanja(tabel, doc):
             it = {"uraian": " ".join(baris[:idx]), **pos,
                   "rekening": doc["rekening"][-1]["kode"] if doc["rekening"] else "",
                   "spesifikasi": re.sub(r"^Spesifikasi\s*:\s*", "", spes).strip() or None,
-                  "selisih": rupiah(_di(r, peta["selisih"]))}
+                  "selisih": rupiah(_di(r, peta["selisih"])) if peta["selisih"] else None}
             for s in ("sebelum", "setelah"):
                 c = peta[s]
+                if c is None:
+                    it[s] = None
+                    continue
                 koef = sel(_di(r, c["koefisien"]))
                 it[s] = {"koefisien": koef, "volume": volume(koef),
                          "satuan": sel(_di(r, c["satuan"])),
@@ -372,7 +414,7 @@ def periksa(doc):
     if len(doc["indikator"]) < 4:
         m.append(f"indikator kinerja hanya {len(doc['indikator'])} dari 4 level")
     reks = {r["kode"]: r for r in doc["rekening"]}
-    for s in ("sebelum", "setelah"):
+    for s in (("setelah",) if doc.get("murni") else ("sebelum", "setelah")):
         top = [r for k, r in reks.items() if "." not in k]
         tot = doc["total"].get(f"sub_kegiatan_{s}")
         if top and tot is not None and sum(r[s] or 0 for r in top) != tot:
