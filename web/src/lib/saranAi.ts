@@ -41,7 +41,7 @@ Gunakan pola "Kab. Tulang Bawang, <kecamatan>" atau "Kab. Tulang Bawang, Semua K
 Format usulan: {"teks": "..."}, maksimal 15 kata, tanpa titik di akhir.`,
   capaian: `Kolom: Capaian program (tolok ukur dan target kinerja tingkat program, mengacu Renstra/Renja perangkat daerah).
 Format usulan: {"tolokUkur": "...", "target": "..."}.
-Tolok ukur berbentuk indikator terukur (mis. diawali "Persentase", "Indeks", "Jumlah", "Tingkat"). Target WAJIB berupa angka diikuti satuan, mis. "100 Persen", "3,2 Indeks", "15 Perangkat Daerah"; gunakan koma untuk desimal.`,
+Tolok ukur berbentuk indikator terukur tingkat PROGRAM (lebih luas dari sub kegiatan, mis. diawali "Persentase", "Indeks", "Tingkat") dan TIDAK BOLEH sama atau mirip dengan indikator keluaran sub kegiatan. Target WAJIB berupa angka diikuti satuan, mis. "100 Persen", "3,2 Indeks", "15 Perangkat Daerah"; gunakan koma untuk desimal.`,
   hasil: `Kolom: Hasil (outcome sub kegiatan: manfaat yang diharapkan dari keluaran).
 Format usulan: {"tolokUkur": "...", "target": "..."}.
 Tolok ukur berbentuk indikator terukur dan berbeda dari indikator keluaran. Target WAJIB berupa angka diikuti satuan, mis. "90 Persen"; gunakan koma untuk desimal.`,
@@ -52,7 +52,8 @@ Format usulan: {"kelompok": "...", "uraian": "...", "spesifikasi": "...", "satua
 - kelompok: nama paket/kelompok item, pendek (mis. "Rapat Koordinasi", "Perangkat Jaringan"); pakai kelompok yang sudah ada di rincian lain bila cocok.
 - uraian: nama barang/jasa yang sesuai uraian dan keterangan kode rekening; jangan mengulang item yang sudah ada.
 - spesifikasi: rincian teknis/kualifikasi tanpa merek, TIDAK mengulang uraian; untuk honorarium/tenaga sebut kualifikasi atau sumber narasumber.
-- satuan: 1-3 satuan koefisien (dikalikan), kata baku berhuruf kapital awal, bukan angka. Contoh: ["Unit"], ["Orang", "Bulan"], ["Orang", "Kegiatan"], ["Paket"], ["Titik", "Bulan"], ["OJ"], ["Kali"], ["Lembar"], ["Dokumen", "Eksemplar"].
+- satuan: 1-3 satuan koefisien (dikalikan). Untuk honorarium ikuti satuan Standar Biaya Umum: narasumber/pembahas "OJ" (orang jam), moderator/pembawa acara/panitia "OK" atau "OB"; makanan dan minuman rapat ["Orang", "Kali"] atau ["Kotak"].
+  Satuan berupa kata baku berhuruf kapital awal, bukan angka. Contoh: ["Unit"], ["Orang", "Bulan"], ["Orang", "Kegiatan"], ["Paket"], ["Titik", "Bulan"], ["OJ"], ["Kali"], ["Lembar"], ["Dokumen", "Eksemplar"].
 Bila pengguna sudah mengisi sebagian kolom baris, pertahankan maksudnya dan lengkapi/perbaiki.`,
 };
 
@@ -89,7 +90,9 @@ export async function mintaSaran(kolom: KolomSaran, konteks: Record<string, unkn
       body: JSON.stringify({
         model,
         temperature: 0.5,
-        max_tokens: 900,
+        max_tokens: 1500,
+        // saran pendek tidak butuh penalaran; pada model "thinking" penalaran menghabiskan max_tokens
+        reasoning: { enabled: false },
         response_format: { type: "json_object" },
         // hanya penyedia model yang tidak menyimpan/melatih dengan data permintaan
         provider: { data_collection: "deny" },
@@ -112,6 +115,7 @@ export async function mintaSaran(kolom: KolomSaran, konteks: Record<string, unkn
   try {
     mentah = JSON.parse(isi.replace(/^```(?:json)?\s*|\s*```$/g, ""));
   } catch {
+    console.error("saran AI: jawaban bukan JSON", JSON.stringify(j.choices?.[0] ?? j).slice(0, 500));
     throw new GalatSaran("Jawaban asisten AI tidak terbaca. Coba lagi.");
   }
   const daftar = Array.isArray((mentah as { saran?: unknown })?.saran) ? (mentah as { saran: unknown[] }).saran : [];
