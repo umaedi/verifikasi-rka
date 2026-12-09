@@ -35,7 +35,7 @@ export function TombolHapusPraRka({ id, nama, perluAlasan }: { id: string; nama:
 
   return (
     <button type="button" onClick={hapus} disabled={sibuk} title="Hapus draft PRA-RKA"
-      className="btn btn-outline btn-sm !px-2 hover:!border-danger hover:!text-danger-ink">
+      className="btn btn-danger btn-sm !px-2.5">
       {sibuk ? <Loader2 size={14} className="animate-spin" /> : <Trash2 size={14} />}
       <span className="text-xs">Hapus</span>
     </button>
