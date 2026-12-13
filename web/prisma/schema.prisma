@@ -201,6 +201,21 @@ model MasterPenandaan {
   @@map("master_penandaan")
 }
 
+// Pengetahuan AI untuk pencarian kode rekening berdasarkan makna (D53); diisi tools/perkaya_rekening.py.
+// BUKAN master: uraian & keterangan resmi tetap di master_rekening. Tanpa relasi agar impor master tidak terhalang.
+// Indeks HNSW (vector_cosine_ops) dibuat di migrasi 20261213000000_rekening_cari.
+model RekeningCari {
+  kode           String                     @id
+  teksSumber     String                     @map("teks_sumber") // uraian + jalur induk + keterangan saat diproses
+  pengetahuanAi  String                     @default("") @map("pengetahuan_ai") // contoh barang/jasa & sinonim, hanya untuk pencarian
+  modelLlm       String                     @default("") @map("model_llm")
+  modelEmbedding String                     @map("model_embedding")
+  embedding      Unsupported("vector(768)")
+  diperbaruiAt   DateTime                   @default(now()) @map("diperbarui_at") @db.Timestamptz(3)
+
+  @@map("rekening_cari")
+}
+
 model MasterRekening {
   kode                 String @id
   level                String

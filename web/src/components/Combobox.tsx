@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, Info, Loader2, Search } from "lucide-react";
+import { ChevronDown, Info, Loader2, Search, Sparkles } from "lucide-react";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
 
 /**
@@ -8,9 +8,10 @@ import { Fragment, useEffect, useId, useRef, useState } from "react";
  * Hanya nilai dari daftar yang dapat dipilih. Opsional:
  *   grup   judul kelompok hasil (hasil berurutan; judul muncul saat kelompok berganti)
  *   detail panel keterangan untuk opsi yang disorot (mouse, panah keyboard, atau tombol ⓘ)
+ *   cariAi endpoint pencarian makna; tombol "Cari dengan AI" muncul bila kata kunci tidak menemukan apa pun (D53)
  */
 export function Combobox<T extends { kode: string; uraian: string }>({
-  endpoint, value, placeholder, onSelect, disabled, render, grup, detail, rataKanan,
+  endpoint, value, placeholder, onSelect, disabled, render, grup, detail, rataKanan, cariAi,
 }: {
   endpoint: string;
   value: { kode: string; uraian: string } | null;
@@ -21,6 +22,7 @@ export function Combobox<T extends { kode: string; uraian: string }>({
   grup?: (item: T) => { kode: string; label: React.ReactNode };
   detail?: (item: T) => React.ReactNode;
   rataKanan?: boolean;
+  cariAi?: string;
 }) {
   const [buka, setBuka] = useState(false);
   const [q, setQ] = useState("");
@@ -29,6 +31,8 @@ export function Combobox<T extends { kode: string; uraian: string }>({
   const [aktif, setAktif] = useState(0);
   const [muat, setMuat] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [hasilAi, setHasilAi] = useState(false); // data saat ini dari pencarian makna
+  const [muatAi, setMuatAi] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const daftar = useRef<HTMLUListElement>(null);
   const idDaftar = useId();
@@ -42,6 +46,7 @@ export function Combobox<T extends { kode: string; uraian: string }>({
       setMuat(false);
       if (!res.ok) { setErr(body.message); setData([]); return; }
       setErr(null);
+      setHasilAi(false);
       setData(body.data);
       setLebih(!!body.lebih);
       setAktif(0);
@@ -54,6 +59,20 @@ export function Combobox<T extends { kode: string; uraian: string }>({
     document.addEventListener("mousedown", tutup);
     return () => document.removeEventListener("mousedown", tutup);
   }, []);
+
+  async function cariDenganAi() {
+    if (!cariAi) return;
+    setMuatAi(true);
+    const res = await fetch(`${cariAi}?q=${encodeURIComponent(q)}`);
+    const body = await res.json().catch(() => ({ message: `HTTP ${res.status}` }));
+    setMuatAi(false);
+    if (!res.ok) { setErr(body.message); return; }
+    setErr(null);
+    setData(body.data);
+    setLebih(false);
+    setAktif(0);
+    setHasilAi(true);
+  }
 
   const pilih = (d: T) => { onSelect(d); setBuka(false); setQ(""); };
   const geser = (n: number) => {
@@ -95,7 +114,23 @@ export function Combobox<T extends { kode: string; uraian: string }>({
           <div className={detail ? "grid md:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]" : ""}>
             <ul ref={daftar} id={idDaftar} role="listbox" className={`overflow-y-auto py-1 ${detail ? "max-h-[45vh] md:max-h-96" : "max-h-72"}`}>
               {err && <li className="px-3 py-2 text-xs text-danger-ink">{err}</li>}
-              {!err && !muat && data.length === 0 && <li className="px-3 py-2 text-xs text-muted">Tidak ada yang cocok.</li>}
+              {!err && !muat && data.length === 0 && (
+                <li className="px-3 py-2 text-xs text-muted">
+                  {hasilAi ? "AI juga tidak menemukan kode yang sesuai." : "Tidak ada yang cocok."}
+                  {cariAi && !hasilAi && q.trim().length >= 2 && (
+                    <button type="button" onClick={cariDenganAi} disabled={muatAi}
+                      className="btn btn-primary btn-sm mt-2 flex w-full justify-center">
+                      {muatAi ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />} Cari &ldquo;{q.trim()}&rdquo; dengan AI
+                    </button>
+                  )}
+                </li>
+              )}
+              {hasilAi && data.length > 0 && (
+                <li className="border-b border-line bg-primary-soft/60 px-3 py-2 text-xs text-primary">
+                  <span className="flex items-center gap-1 font-semibold"><Sparkles size={12} /> Hasil berdasarkan makna (AI) untuk &ldquo;{q.trim()}&rdquo;</span>
+                  <span className="text-muted">Urut dari yang paling mirip. Pastikan dengan keterangan Kepmendagri sebelum memilih.</span>
+                </li>
+              )}
               {data.map((d, i) => {
                 const g = grup?.(d);
                 const judul = g && (i === 0 || grup!(data[i - 1]).kode !== g.kode);

@@ -1,18 +1,9 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { apiUser } from "@/lib/api";
 import { prisma } from "@/lib/db";
+import { lengkapiRekening } from "@/lib/rekeningPilihan";
 
-export type RekeningPilihan = {
-  kode: string;
-  uraian: string;
-  keterangan: string;
-  // rincian objek tempat kode berada; dipakai sebagai judul kelompok hasil pencarian
-  grup: { kode: string; uraian: string };
-  // kelompok > jenis > objek (uraian Kepmendagri)
-  jalur: { kode: string; uraian: string }[];
-  // keterangan kelompok (5.1 Belanja Operasi: manfaat jangka pendek; 5.2 Belanja Modal: > 1 periode)
-  kelompokKeterangan: string;
-};
+export type { RekeningPilihan } from "@/lib/rekeningPilihan";
 
 const BATAS = 80;
 
@@ -41,28 +32,6 @@ export async function GET(req: NextRequest) {
   const lebih = rows.length > BATAS;
   const pilih = rows.slice(0, BATAS);
 
-  // induk: 5.1 (kelompok), 5.1.02 (jenis), 5.1.02.01 (objek), 5.1.02.01.004 (rincian objek)
-  const induk = new Set<string>();
-  for (const r of pilih) {
-    const s = r.kode.split(".");
-    for (let i = 2; i < s.length; i++) induk.add(s.slice(0, i).join("."));
-  }
-  const nama = new Map(
-    (await prisma.masterRekening.findMany({
-      where: { kode: { in: [...induk] } }, select: { kode: true, uraian: true, keterangan: true },
-    })).map((r) => [r.kode, r]),
-  );
-  const ambil = (k: string) => ({ kode: k, uraian: nama.get(k)?.uraian ?? "" });
-
-  const data: RekeningPilihan[] = pilih.map((r) => {
-    const s = r.kode.split(".");
-    const k = (n: number) => s.slice(0, n).join(".");
-    return {
-      ...r,
-      grup: ambil(k(5)),
-      jalur: [ambil(k(2)), ambil(k(3)), ambil(k(4))],
-      kelompokKeterangan: nama.get(k(2))?.keterangan ?? "",
-    };
-  });
+  const data = await lengkapiRekening(pilih);
   return NextResponse.json({ data, lebih });
 }

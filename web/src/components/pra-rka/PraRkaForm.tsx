@@ -343,7 +343,7 @@ export function PraRkaForm({ data, isian, setIsian, bisaEdit, bisaPeriksa, catat
           <h2 className="text-base font-semibold">Rincian anggaran belanja</h2>
           {!ro && (
             <div className="w-full max-w-md" data-kolom="tambahRekening" data-buka data-tip="Pilih kode rekening di sini">
-              <Combobox<RekeningPilihan> endpoint="/api/master/rekening" value={null} placeholder="+ Tambah kode rekening belanja…"
+              <Combobox<RekeningPilihan> endpoint="/api/master/rekening" cariAi={ai ? "/api/master/rekening/makna" : undefined} value={null} placeholder="+ Tambah kode rekening belanja…"
                 onSelect={(r) => tambahBaris(r.kode, r.uraian)} rataKanan
                 grup={(r) => ({ kode: r.grup.kode, label: <RekeningGrup r={r} /> })}
                 detail={(r) => <RekeningKeterangan r={r} />} />
