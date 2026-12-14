@@ -18,6 +18,9 @@ export const AKSES = {
   pemeriksa: ["admin", "verifikator_bapperida", "verifikator_bpkad"],
 } as const satisfies Record<string, readonly Role[]>;
 
+/** Peran akun yang boleh dibuat/diubah Kepala SKPD di SKPD-nya (D54); peran lain hanya oleh admin. */
+export const PERAN_KEPALA_SKPD: readonly Role[] = ["operator_skpd", "kepala_bidang"];
+
 /** Lingkup organisasi yang wajib diisi per peran (dipakai form pengguna & validasi server). */
 export const LINGKUP_PERAN: Record<Role, "bidang" | "skpd" | "tidak"> = {
   operator_skpd: "bidang",

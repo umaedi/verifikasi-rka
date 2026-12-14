@@ -34,12 +34,12 @@ export default async function BidangPage() {
     <>
       <PageHeader
         title={`Bidang ${skpd.nama}`}
-        subtitle="Bidang menentukan PRA-RKA yang dapat dilihat operator dan kepala bidang: masing-masing hanya melihat PRA-RKA bidangnya. Akun operator dan kepala bidang dibuat oleh admin aplikasi."
+        subtitle="Bidang menentukan PRA-RKA yang dapat dilihat operator dan kepala bidang: masing-masing hanya melihat PRA-RKA bidangnya. Akun operator dan kepala bidang dikelola di menu Pengguna."
       />
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_420px]">
         <Card title={`Daftar bidang (${aktif} aktif${skpd.bidang.length > aktif ? `, ${skpd.bidang.length - aktif} nonaktif` : ""})`}>
           {skpd.bidang.length === 0 ? (
-            <p className="text-sm text-muted">Belum ada bidang. Tambahkan bidang agar admin dapat membuat akun operator dan kepala bidang SKPD ini.</p>
+            <p className="text-sm text-muted">Belum ada bidang. Tambahkan bidang sebelum membuat akun operator dan kepala bidang di menu Pengguna.</p>
           ) : (
             <ul className="space-y-3">
               {skpd.bidang.map((b) => (

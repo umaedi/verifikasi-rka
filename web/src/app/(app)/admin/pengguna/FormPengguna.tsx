@@ -4,7 +4,7 @@ import { Check, Copy, KeyRound, Loader2, Search } from "lucide-react";
 import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import type { Role } from "@/generated/prisma/enums";
-import { LINGKUP_PERAN, PERAN_LABEL } from "@/lib/peran";
+import { LINGKUP_PERAN, PERAN_KEPALA_SKPD, PERAN_LABEL } from "@/lib/peran";
 import { cariPegawai, type HasilPengguna, resetSandi, simpanPengguna } from "./aksi";
 
 const PERAN: Role[] = ["operator_skpd", "kepala_bidang", "kepala_skpd", "verifikator_bapperida", "verifikator_bpkad", "admin"];
@@ -32,15 +32,20 @@ function SandiSementara({ hasil }: { hasil: HasilPengguna }) {
   );
 }
 
-export function FormPengguna({ awal, skpd, bidang, diriSendiri }: {
+/** mode "skpd": Kepala SKPD mengelola akun SKPD-nya (D54); SKPD dikunci ke `skpd[0]`, peran dibatasi. */
+export function FormPengguna({ awal, skpd, bidang, diriSendiri, mode = "admin" }: {
   awal: DataPengguna | null;
   skpd: { id: number; nama: string; status?: string }[];
   bidang: { id: number; skpdId: number; nama: string; aktif: boolean }[];
   diriSendiri?: boolean;
+  mode?: "admin" | "skpd";
 }) {
+  const modeSkpd = mode === "skpd";
+  const dasar = modeSkpd ? "/pengguna-skpd" : "/admin/pengguna";
+  const pilihanPeran = modeSkpd ? PERAN_KEPALA_SKPD : PERAN;
   const [hasil, aksi, sibuk] = useActionState(simpanPengguna, null);
   const [role, setRole] = useState<Role>(awal?.role && awal.role !== "none" ? awal.role : "operator_skpd");
-  const [skpdId, setSkpdId] = useState<number | null>(awal?.skpdId ?? null);
+  const [skpdId, setSkpdId] = useState<number | null>(modeSkpd ? skpd[0]?.id ?? null : awal?.skpdId ?? null);
   const [nama, setNama] = useState(awal?.nama ?? "");
   const [jabatan, setJabatan] = useState(awal?.jabatan ?? "");
   const [nip, setNip] = useState(awal?.nip ?? "");
@@ -56,8 +61,10 @@ export function FormPengguna({ awal, skpd, bidang, diriSendiri }: {
     if (!p.ada) { setInfo("NIP tidak ditemukan di SIAPTUBA; isi nama dan jabatan manual."); return; }
     setNama(p.namaLengkap);
     setJabatan(p.jabatan ?? "");
-    if (p.skpdId) setSkpdId(p.skpdId);
-    setInfo(`Diisi dari SIAPTUBA${p.skpdNama ? ` (unit: ${p.skpdNama}${p.skpdId ? "" : " — pilih SKPD manual"})` : ""}.`
+    if (p.skpdId && !modeSkpd) setSkpdId(p.skpdId);
+    const lain = modeSkpd && p.skpdId && p.skpdId !== skpdId;
+    setInfo(lain ? `Menurut SIAPTUBA, pegawai ini tercatat di ${p.skpdNama}; akun tidak dapat dibuat di SKPD Anda.`
+      : `Diisi dari SIAPTUBA${p.skpdNama ? ` (unit: ${p.skpdNama}${p.skpdId || modeSkpd ? "" : " — pilih SKPD manual"})` : ""}.`
       + (p.punyaAkunSiaptuba ? " Akun akan ditautkan ke SIAPTUBA untuk notifikasi." : " Pegawai ini belum punya akun SIAPTUBA."));
   });
 
@@ -66,8 +73,8 @@ export function FormPengguna({ awal, skpd, bidang, diriSendiri }: {
       <div className="space-y-4">
         <SandiSementara hasil={hasil} />
         <div className="flex gap-2">
-          <Link href={`/admin/pengguna/${hasil.id}`} className="btn btn-outline">Lihat akun</Link>
-          <Link href="/admin/pengguna" className="btn btn-primary">Kembali ke daftar</Link>
+          <Link href={`${dasar}/${hasil.id}`} className="btn btn-outline">Lihat akun</Link>
+          <Link href={dasar} className="btn btn-primary">Kembali ke daftar</Link>
         </div>
       </div>
     );
@@ -101,11 +108,18 @@ export function FormPengguna({ awal, skpd, bidang, diriSendiri }: {
         <div>
           <label className="label" htmlFor="role">Peran</label>
           <select id="role" name="role" value={role} disabled={diriSendiri} onChange={(e) => setRole(e.target.value as Role)} className="input">
-            {PERAN.map((r) => <option key={r} value={r}>{PERAN_LABEL[r]}</option>)}
+            {pilihanPeran.map((r) => <option key={r} value={r}>{PERAN_LABEL[r]}</option>)}
           </select>
           {diriSendiri && <input type="hidden" name="role" value={role} />}
         </div>
-        {butuh !== "tidak" && (
+        {butuh !== "tidak" && modeSkpd && (
+          <div>
+            <p className="label">SKPD</p>
+            <p className="input bg-page">{skpd[0]?.nama}</p>
+            <input type="hidden" name="skpdId" value={skpdId ?? ""} />
+          </div>
+        )}
+        {butuh !== "tidak" && !modeSkpd && (
           <div>
             <label className="label" htmlFor="skpdId">SKPD</label>
             <select id="skpdId" name="skpdId" required value={skpdId ?? ""} onChange={(e) => setSkpdId(e.target.value ? Number(e.target.value) : null)} className="input">
@@ -122,7 +136,7 @@ export function FormPengguna({ awal, skpd, bidang, diriSendiri }: {
               {pilihanBidang.map((b) => <option key={b.id} value={b.id}>{b.nama}{b.aktif ? "" : " (nonaktif)"}</option>)}
             </select>
             {skpdId && !pilihanBidang.length && (
-              <p className="mt-1 text-xs text-warning-ink">SKPD ini belum punya bidang. <Link href={`/admin/skpd?id=${skpdId}`} className="underline">Tambah bidang</Link>.</p>
+              <p className="mt-1 text-xs text-warning-ink">SKPD ini belum punya bidang. <Link href={modeSkpd ? "/bidang" : `/admin/skpd?id=${skpdId}`} className="underline">Tambah bidang</Link>.</p>
             )}
           </div>
         )}

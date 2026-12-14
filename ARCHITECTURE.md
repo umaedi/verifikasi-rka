@@ -33,7 +33,7 @@ flowchart LR
 
 ## 2. Akun, peran, dan akses
 
-- **Login** memakai akun lokal NIP + kata sandi (`POST /auth/masuk`) yang dibuat admin di `/admin/pengguna` atau lewat `tools/pengguna.py`. Hash kata sandi memakai scrypt ([sandi.ts](web/src/lib/sandi.ts)). Lima kegagalan berturut-turut mengunci akun selama 15 menit, dan percobaan per perangkat juga dibatasi. Kata sandi sementara wajib diganti di `/akun/sandi`.
+- **Login** memakai akun lokal NIP + kata sandi (`POST /auth/masuk`) yang dibuat admin di `/admin/pengguna`, Kepala SKPD di `/pengguna-skpd` (khusus Operator dan Kepala Bidang SKPD-nya), atau lewat `tools/pengguna.py`. Hash kata sandi memakai scrypt ([sandi.ts](web/src/lib/sandi.ts)). Lima kegagalan berturut-turut mengunci akun selama 15 menit, dan percobaan per perangkat juga dibatasi. Kata sandi sementara wajib diganti di `/akun/sandi`.
 - **Sesi** berupa cookie JWT HttpOnly `vrka_session` berumur delapan jam, dengan atribut Secure di produksi. [auth.ts](web/src/lib/auth.ts) membaca pengguna dari basis data setiap permintaan. Sesi tidak berlaku jika akun nonaktif atau sesi terbit sebelum `sandi_diubah_at`.
 - **SSO SIAPTUBA** (`/auth/siaptuba`) masih ada di kode, tetapi tombolnya hanya muncul jika `SIAPTUBA_BASE_URL` dan `SIAPTUBA_CLIENT_ID` diisi. Produksi tidak memakainya (PRD D41). **Login dev** (`/auth/dev`) aktif dengan `AUTH_DEV_LOGIN=true`. Di produksi login dev diabaikan kecuali `AUTH_DEV_LOGIN_PRODUCTION=true` di server uji yang seluruh situsnya dilindungi kata sandi proxy.
 - **Penjaga akses**: halaman dan server action memakai `requireUser(peran)`, yang mengarahkan ke `/login`, `/akun/sandi`, atau `/akses` dan memberi 404 untuk peran di luar wewenang. Route Handler memakai `apiUser(peran)`, yang menjawab 401/403 JSON. Kelompok peran ada di [peran.ts](web/src/lib/peran.ts).
@@ -42,7 +42,7 @@ flowchart LR
 | --- | --- | --- |
 | `operator_skpd` | bidang | Membuat, mengubah (status `DRAFT`/`REVISI`), dan mengajukan PRA-RKA bidangnya, serta menghapusnya selama masih `DRAFT` (D52). Mengunggah cetakan SIPD untuk pencocokan. |
 | `kepala_bidang` | bidang | Menyetujui atau mengembalikan PRA-RKA bidangnya pada tahap `DIAJUKAN_KABID`. |
-| `kepala_skpd` | SKPD | Melihat seluruh PRA-RKA SKPD, mengubah pada `DRAFT`/`REVISI`/`DIAJUKAN_KADIS`, menghapus yang masih `DRAFT` (alasan wajib, bidang diberi tahu; D52), menyetujui tahap `DIAJUKAN_KADIS`, mengelola bidang, dan melihat pagu. |
+| `kepala_skpd` | SKPD | Melihat seluruh PRA-RKA SKPD, mengubah pada `DRAFT`/`REVISI`/`DIAJUKAN_KADIS`, menghapus yang masih `DRAFT` (alasan wajib, bidang diberi tahu; D52), menyetujui tahap `DIAJUKAN_KADIS`, mengelola bidang, mengelola akun `operator_skpd`/`kepala_bidang` di SKPD-nya (`/pengguna-skpd`, nonaktifkan dan reset sandi; NIP pegawai SKPD lain menurut SIAPTUBA ditolak; D54), dan melihat pagu. |
 | `verifikator_bapperida` | lintas SKPD | Memeriksa PRA-RKA tahap `DIAJUKAN_BAPPERIDA` dan mengisi pagu SKPD. |
 | `verifikator_bpkad` | lintas SKPD | Memeriksa PRA-RKA tahap `DIAJUKAN_BPKAD` dan memakai Modul B. |
 | `admin` | semua | Mengelola pengguna, SKPD, dan bidang, serta melihat dan memeriksa semua tahap. |

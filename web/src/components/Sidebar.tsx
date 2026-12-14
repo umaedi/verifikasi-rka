@@ -31,6 +31,7 @@ const MENU: Grup[] = [
     items: [
       { href: "/pagu-skpd", label: "Pagu SKPD", icon: Wallet, peran: ["kepala_skpd"] },
       { href: "/bidang", label: "Bidang", icon: Building2, peran: ["kepala_skpd"] },
+      { href: "/pengguna-skpd", label: "Pengguna", icon: Users, peran: ["kepala_skpd"] },
     ],
   },
   {
