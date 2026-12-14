@@ -5,7 +5,10 @@ import { urlApp } from "@/lib/urlApp";
 // peran tetap di server (lib/auth.ts); route /api menjawab 401 JSON sendiri (lib/api.ts).
 export function proxy(req: NextRequest) {
   if (!req.cookies.has("vrka_session")) {
-    return NextResponse.redirect(urlApp("/login", req));
+    const tujuan = urlApp("/login", req);
+    // QR tanda tangan (D56): setelah login kembali ke halaman verifikasi /v/<id>.
+    if (req.nextUrl.pathname.startsWith("/v/")) tujuan.searchParams.set("lanjut", req.nextUrl.pathname);
+    return NextResponse.redirect(tujuan);
   }
   return NextResponse.next();
 }
