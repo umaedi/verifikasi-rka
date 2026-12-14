@@ -574,7 +574,7 @@ Tampilan mengikuti halaman BPKAD di SIAPTUBA (D34): primary hijau toska `#16a085
 **Modul A — PRA-RKA**
 
 1. **Beranda** ✅ — kartu status (draft/revisi, di BAPPERIDA, di BPKAD, disetujui, anggaran disetujui) dan daftar "perlu tindakan Anda" sesuai peran.
-2. **Daftar PRA-RKA** ✅ — filter per status, dibatasi sesuai peran.
+2. **Daftar PRA-RKA** ✅ — filter per status, dibatasi sesuai peran. BAPPERIDA, BPKAD, dan admin juga dapat menyaring per SKPD lewat pilihan dengan pencarian nama (hanya SKPD yang punya PRA-RKA dalam lingkup mereka, beserta jumlahnya); filter SKPD dan status dapat digabung.
 3. **Susun PRA-RKA** ✅ — pilih sub kegiatan dari Kepmendagri dengan pratinjau kinerja, indikator, dan satuan yang terkunci.
 4. **Detail PRA-RKA** ✅ — stepper alur persetujuan; form identitas, indikator, rincian per rekening (koefisien majemuk, PPN, jumlah otomatis); panel ringkasan + Simpan/Pra-cek/Ajukan; hasil pra-cek; panel pemeriksaan (catatan umum, catatan per bagian/baris, Setujui/Kembalikan); riwayat.
 5. **Cetak/ekspor PRA-RKA** ✅ — halaman cetak bergaya SIPD (tombol Cetak RKA di detail) + Excel. **Pencocokan SIPD** ✅ — kartu di detail PRA-RKA disetujui: unggah, status, ringkasan, tabel selisih, riwayat unggahan. **Tanda tangan** ✅ — kotak tanda tangan di panel Ajukan & pemeriksaan; tanda tangan tampil di riwayat.
