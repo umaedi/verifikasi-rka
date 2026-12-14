@@ -42,12 +42,13 @@ function RingkasPagu({ pagu, total }: { pagu: InfoPagu; total: number }) {
   );
 }
 
-export function PraRkaHalaman({ data, bisaEdit, bisaAjukan, bisaHapus, bisaPeriksa, tahap, catatan, penandaPemeriksa, pagu, saranAi = false }: {
+export function PraRkaHalaman({ data, bisaEdit, bisaAjukan, ajukanKabid = false, bisaHapus, bisaPeriksa, tahap, catatan, penandaPemeriksa, pagu, saranAi = false }: {
   data: PraRkaView;
   saranAi?: boolean; // tombol Saran AI pada kolom teks (D51)
   bisaEdit: boolean;
-  bisaAjukan: boolean; // operator bidang; Kepala SKPD dapat mengubah tetapi tidak mengajukan
-  bisaHapus: boolean; // hanya Draft: operator bidang pemilik atau Kepala SKPD (D52)
+  bisaAjukan: boolean; // operator atau Kepala Bidang di bidangnya; Kepala SKPD dapat mengubah tetapi tidak mengajukan
+  ajukanKabid?: boolean; // Kepala Bidang mengajukan langsung ke Kepala SKPD dengan tanda tangan (D55)
+  bisaHapus: boolean; // hanya Draft: penyusun di bidangnya atau Kepala SKPD (D52, D55)
   bisaPeriksa: boolean;
   tahap: string | null;
   catatan: Catatan[];
@@ -108,7 +109,7 @@ export function PraRkaHalaman({ data, bisaEdit, bisaAjukan, bisaHapus, bisaPerik
   }
 
   async function hapus() {
-    // operator menghapus draft miliknya cukup konfirmasi; Kepala SKPD menulis alasan untuk bidang (D52)
+    // penyusun (operator/Kepala Bidang) menghapus draft bidangnya cukup konfirmasi; Kepala SKPD menulis alasan untuk bidang (D52)
     let alasan: string | null = null;
     if (bisaAjukan) {
       if (!window.confirm("Hapus draft PRA-RKA ini? Draft yang dihapus tidak dapat dikembalikan.")) return;
@@ -140,7 +141,7 @@ export function PraRkaHalaman({ data, bisaEdit, bisaAjukan, bisaHapus, bisaPerik
   const siapSetujui = !(bisaEdit && bisaPeriksa) || (!ubah && pracekStatus === "SELESAI" && e === 0);
   const siapAjukan = bisaEdit && !ubah && pracekStatus === "SELESAI" && e === 0 && isian.rincian.length > 0;
   // D44: pengajuan diteruskan ke Kepala Bidang (PRA-RKA lama tanpa bidang: Kepala SKPD); tanpa tanda tangan operator
-  const tujuanAjukan = data.bidang ? "Kepala Bidang" : "Kepala SKPD";
+  const tujuanAjukan = data.bidang && !ajukanKabid ? "Kepala Bidang" : "Kepala SKPD";
 
   return (
     <div className="grid gap-6 2xl:grid-cols-[minmax(0,1fr)_380px]">
@@ -169,11 +170,22 @@ export function PraRkaHalaman({ data, bisaEdit, bisaAjukan, bisaHapus, bisaPerik
               </button>
               {bisaAjukan ? (
                 <>
-                  <button onClick={() => aksi("ajukan")} disabled={!!sibuk || !siapAjukan} className="btn btn-primary justify-center">
+                  {ajukanKabid && (
+                    <div className="rounded border border-line p-2">
+                      <p className="mb-1 text-xs text-muted">Tanda tangan Kepala Bidang: pengajuan Anda sekaligus persetujuan tahap Kepala Bidang.</p>
+                      <SignaturePad onChange={setTtd} disabled={!!sibuk} />
+                      {penandaPemeriksa && (
+                        <p className="text-xs"><b className="text-heading">{penandaPemeriksa.nama}</b><br />
+                          <span className="text-muted">{penandaPemeriksa.nip ? `NIP ${penandaPemeriksa.nip}` : "Akun tanpa data pegawai"}{penandaPemeriksa.jabatan ? ` · ${penandaPemeriksa.jabatan}` : ""}</span></p>
+                      )}
+                    </div>
+                  )}
+                  <button onClick={() => aksi("ajukan")} disabled={!!sibuk || !siapAjukan || (ajukanKabid && !ttd)} className="btn btn-primary justify-center">
                     {sibuk === "ajukan" ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Ajukan ke {tujuanAjukan}
                   </button>
                   {!siapAjukan && <p className="text-xs text-muted">Ajukan aktif setelah isian disimpan dan pra-cek bersih dari Error.</p>}
-                  {siapAjukan && <p className="text-xs text-muted">Disetujui {tujuanAjukan}{data.bidang ? " lalu Kepala SKPD" : ""} sebelum diteruskan ke BAPPERIDA.</p>}
+                  {siapAjukan && ajukanKabid && !ttd && <p className="text-xs text-muted">Ajukan aktif setelah tanda tangan dibubuhkan.</p>}
+                  {siapAjukan && <p className="text-xs text-muted">Disetujui {tujuanAjukan}{tujuanAjukan === "Kepala Bidang" ? " lalu Kepala SKPD" : ""} sebelum diteruskan ke BAPPERIDA.</p>}
                 </>
               ) : (
                 <p className="text-xs text-muted">Perubahan Anda tercatat di riwayat dan terlihat oleh bidang penyusun. Jalankan pra-cek ulang setelah menyimpan.</p>

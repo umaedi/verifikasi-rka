@@ -16,7 +16,7 @@ type PraRingkas = {
   skpd: { nama: string };
 };
 
-type Kepada = { role: Role; skpdId?: number; bidangId?: number | null; userId?: string };
+type Kepada = { role: Role | Role[]; skpdId?: number; bidangId?: number | null; userId?: string };
 type Pesan = { event: string; judul: string; isi: string; kepada: Kepada };
 
 function namaSub(p: PraRingkas) {
@@ -33,14 +33,19 @@ const NAMA_TAHAP: Partial<Record<PraRkaStatus, string>> = {
   DIAJUKAN_KABID: "Kepala Bidang", DIAJUKAN_KADIS: "Kepala SKPD", DIAJUKAN_BAPPERIDA: "BAPPERIDA", DIAJUKAN_BPKAD: "BPKAD",
 };
 
+const PENYUSUN: Role[] = ["operator_skpd", "kepala_bidang"];
+
+/** Operator dan Kepala Bidang bidang penyusun; PRA-RKA lama tanpa bidang: pembuatnya. */
+function penyusunBidang(p: { skpdId: number; bidangId: number | null; dibuatOlehId: string }): Kepada {
+  return p.bidangId != null ? { role: PENYUSUN, skpdId: p.skpdId, bidangId: p.bidangId } : { role: PENYUSUN, userId: p.dibuatOlehId };
+}
+
 /** Pesan per peristiwa alur PRA-RKA (D44). Penerima dipilih per peran, SKPD, dan bidang. */
 function pesanAlur(aksi: string, dari: PraRkaStatus, ke: PraRkaStatus, p: PraRingkas, versi: number, catatan?: string): Pesan[] {
   const sub = potong(namaSub(p), 120);
   const nilai = `versi ${versi}, ${rupiah(Number(p.totalAnggaran))}`;
-  // operator bidang penyusun; PRA-RKA lama tanpa bidang: pembuatnya
-  const operator: Kepada = p.bidangId != null
-    ? { role: "operator_skpd", skpdId: p.skpdId, bidangId: p.bidangId }
-    : { role: "operator_skpd", userId: p.dibuatOlehId };
+  // penyusun di bidang: operator dan Kepala Bidang (bidang tanpa operator menyusun lewat Kepala Bidang; D55)
+  const operator = penyusunBidang(p);
   const kepada = (s: PraRkaStatus): Kepada =>
     s === "DIAJUKAN_KABID" ? { role: "kepala_bidang", skpdId: p.skpdId, bidangId: p.bidangId }
       : s === "DIAJUKAN_KADIS" ? { role: "kepala_skpd", skpdId: p.skpdId }
@@ -48,6 +53,9 @@ function pesanAlur(aksi: string, dari: PraRkaStatus, ke: PraRkaStatus, p: PraRin
   const menunggu = (s: PraRkaStatus) =>
     s === "DIAJUKAN_KABID" || s === "DIAJUKAN_KADIS" ? `menunggu persetujuan ${NAMA_TAHAP[s]}` : `menunggu pemeriksaan ${NAMA_TAHAP[s]}`;
 
+  if (aksi === "ajukan" && ke === "DIAJUKAN_KADIS" && p.bidangId != null) {
+    return [{ event: "pra_rka.diajukan_kabid", judul: `PRA-RKA ${menunggu(ke)}`, isi: `Kepala Bidang ${p.skpd.nama} mengajukan ${sub} (${nilai}).`, kepada: kepada(ke) }];
+  }
   if (aksi === "ajukan") {
     return [{ event: "pra_rka.diajukan", judul: `PRA-RKA ${menunggu(ke)}`, isi: `${p.skpd.nama} mengajukan ${sub} (${nilai}).`, kepada: kepada(ke) }];
   }
@@ -99,7 +107,7 @@ async function catat(tx: Tx, m: Pesan, pra: PraRingkas, status: PraRkaStatus, ve
   const k = m.kepada;
   const users = await tx.user.findMany({
     where: {
-      role: k.role, aktif: true,
+      role: Array.isArray(k.role) ? { in: k.role } : k.role, aktif: true,
       ...(k.skpdId ? { skpdId: k.skpdId } : {}), ...(k.bidangId ? { bidangId: k.bidangId } : {}), ...(k.userId ? { id: k.userId } : {}),
     },
     select: { siaptubaId: true, nip: true },
@@ -115,17 +123,17 @@ async function catat(tx: Tx, m: Pesan, pra: PraRingkas, status: PraRkaStatus, ve
     data: {
       event: m.event, praRkaId: pra.id, judul: m.judul, isi: m.isi, url,
       penerima, data: { pra_rka_id: pra.id, status, versi },
-      ...(penerima.length ? {} : { status: "DILEWATI", galat: `Tidak ada akun ${k.role} bertaut SIAPTUBA (${users.length} akun lokal/dev).` }),
+      ...(penerima.length ? {} : { status: "DILEWATI", galat: `Tidak ada akun ${[k.role].flat().join("/")} bertaut SIAPTUBA (${users.length} akun lokal/dev).` }),
     },
   });
 }
 
-/** Notifikasi penghapusan PRA-RKA oleh Kepala SKPD ke operator bidangnya (dicatat sebelum baris dihapus). */
+/** Notifikasi penghapusan PRA-RKA oleh Kepala SKPD ke penyusun bidangnya (dicatat sebelum baris dihapus). */
 export async function antrekanNotifikasiHapus(tx: Tx, pra: PraRingkas & { status: PraRkaStatus; versi: number }, alasan: string) {
   const m: Pesan = {
     event: "pra_rka.dihapus", judul: "PRA-RKA dihapus Kepala SKPD",
     isi: `${potong(namaSub(pra), 120)} dihapus Kepala ${pra.skpd.nama}: ${potong(alasan, 200)}`,
-    kepada: pra.bidangId != null ? { role: "operator_skpd", skpdId: pra.skpdId, bidangId: pra.bidangId } : { role: "operator_skpd", userId: pra.dibuatOlehId },
+    kepada: penyusunBidang(pra),
   };
   await catat(tx, m, pra, pra.status, pra.versi, null);
 }

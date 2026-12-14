@@ -7,7 +7,7 @@ import { bidangSkpd, TAHUN_PRA_RKA } from "@/lib/praRka";
 export const metadata = { title: "Susun PRA-RKA" };
 
 export default async function BaruPage() {
-  const user = await requireUser(["operator_skpd"]);
+  const user = await requireUser(["operator_skpd", "kepala_bidang"]);
   const [skpd, bidang] = await Promise.all([
     user.skpdId ? prisma.skpd.findUnique({ where: { id: user.skpdId } }) : null,
     user.bidangId ? prisma.bidang.findUnique({ where: { id: user.bidangId } }) : null,
@@ -18,7 +18,7 @@ export default async function BaruPage() {
   const siap = organisasiSiap && paguAda;
   return (
     <>
-      <PageHeader title={`Susun PRA-RKA ${TAHUN_PRA_RKA}`} subtitle="Satu PRA-RKA untuk satu sub kegiatan. Setelah dibuat, lengkapi indikator dan rincian belanja, jalankan pra-cek, lalu ajukan ke BAPPERIDA." />
+      <PageHeader title={`Susun PRA-RKA ${TAHUN_PRA_RKA}`} subtitle="Satu PRA-RKA untuk satu sub kegiatan. Setelah dibuat, lengkapi indikator dan rincian belanja, jalankan pra-cek, lalu ajukan untuk disetujui berjenjang sampai BPKAD." />
       <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
         <Card title="Pilih sub kegiatan">
           {siap ? <PilihSubKegiatan />

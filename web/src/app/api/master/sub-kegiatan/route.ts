@@ -5,7 +5,7 @@ import { bidangSkpd, kodeKonkret } from "@/lib/praRka";
 
 // Pilihan sub kegiatan Kepmendagri (aktif) untuk SKPD operator: bidang urusan SKPD + lintas urusan X.XX.
 export async function GET(req: NextRequest) {
-  const auth = await apiUser(["operator_skpd"]);
+  const auth = await apiUser(["operator_skpd", "kepala_bidang"]);
   if (auth.error) return auth.error;
   const skpd = auth.user.skpdId ? await prisma.skpd.findUnique({ where: { id: auth.user.skpdId } }) : null;
   if (!skpd) return NextResponse.json({ message: "Akun operator belum dikaitkan dengan SKPD. Hubungi admin." }, { status: 422 });

@@ -49,24 +49,37 @@ export function bisaLihat(user: CurrentUser, p: PraRef) {
   return user.role === "admin" || p.sampaiPemeriksaAt != null;
 }
 
+/** Penyusun PRA-RKA: operator bidang, atau Kepala Bidang (bidang tanpa operator menyusun sendiri; D55). */
+export function penyusun(role: string) {
+  return role === "operator_skpd" || role === "kepala_bidang";
+}
+
 export function bisaEdit(user: CurrentUser, p: PraRef) {
   if (user.role === "operator_skpd") return sebidang(user, p) && (p.status === "DRAFT" || p.status === "REVISI");
+  // Kepala Bidang menyusun/mengubah PRA-RKA bidangnya, juga saat menunggu persetujuannya (D55)
+  if (user.role === "kepala_bidang") return sebidang(user, p) && ["DRAFT", "REVISI", "DIAJUKAN_KABID"].includes(p.status);
   // Kepala SKPD dapat mengubah PRA-RKA bidang sebelum/sesaat memutuskannya (D48); tidak saat di Kepala Bidang
   if (user.role === "kepala_skpd") return user.skpdId === p.skpdId && ["DRAFT", "REVISI", "DIAJUKAN_KADIS"].includes(p.status);
   return false;
 }
 
-/** Hanya PRA-RKA berstatus Draft (belum pernah diajukan) yang dapat dihapus: oleh operator bidang
- *  pemiliknya atau Kepala SKPD-nya (D52). Status lain tidak dapat dihapus siapa pun. */
+/** Mengajukan Draft/Perlu revisi: operator atau Kepala Bidang di bidangnya. Pengajuan Kepala Bidang
+ *  langsung ke Kepala SKPD dengan tanda tangannya (D55). */
+export function bisaAjukan(user: CurrentUser, p: PraRef) {
+  return penyusun(user.role) && sebidang(user, p) && (p.status === "DRAFT" || p.status === "REVISI");
+}
+
+/** Hanya PRA-RKA berstatus Draft (belum pernah diajukan) yang dapat dihapus: oleh operator atau
+ *  Kepala Bidang di bidangnya, atau Kepala SKPD-nya (D52, D55). Status lain tidak dapat dihapus siapa pun. */
 export function bisaHapus(user: CurrentUser, p: PraRef) {
   if (p.status !== "DRAFT") return false;
-  if (user.role === "operator_skpd") return sebidang(user, p);
+  if (penyusun(user.role)) return sebidang(user, p);
   return user.role === "kepala_skpd" && user.skpdId === p.skpdId;
 }
 
-/** Operator bidang pemilik: boleh mengunggah cetakan SIPD untuk pencocokan. */
+/** Penyusun di bidang pemilik (operator atau Kepala Bidang): boleh mengunggah cetakan SIPD untuk pencocokan. */
 export function milikOperator(user: CurrentUser, p: PraRef) {
-  return user.role === "operator_skpd" && sebidang(user, p);
+  return penyusun(user.role) && sebidang(user, p);
 }
 
 /** Berwenang menyetujui/mengembalikan pada tahap berjalan. Tahap internal SKPD hanya oleh pejabatnya. */

@@ -22,7 +22,7 @@ const MENU: Grup[] = [
     items: [
       { href: "/", label: "Beranda", icon: LayoutDashboard, peran: SEMUA },
       { href: "/pra-rka", label: "Daftar PRA-RKA", icon: ClipboardList, peran: SEMUA },
-      { href: "/pra-rka/baru", label: "Susun PRA-RKA", icon: FilePlus2, peran: ["operator_skpd"] },
+      { href: "/pra-rka/baru", label: "Susun PRA-RKA", icon: FilePlus2, peran: ["operator_skpd", "kepala_bidang"] },
       { href: "/pagu", label: "Pagu SKPD", icon: Wallet, peran: ["verifikator_bapperida", "admin"] },
     ],
   },

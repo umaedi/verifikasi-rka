@@ -8,15 +8,15 @@ import { bidangSkpd, hierarkiSubKegiatan, subKegiatanMaster, TAHUN_PRA_RKA } fro
 
 const Baru = z.object({ subKegiatanKode: z.string().regex(/^\d\.\d{2}\.\d{2}\.\d\.\d{2}\.\d{4}$/, "Format kode sub kegiatan tidak valid.") });
 
-// Operator SKPD membuat PRA-RKA (draft) untuk satu sub kegiatan.
+// Operator SKPD atau Kepala Bidang (D55) membuat PRA-RKA (draft) untuk satu sub kegiatan bidangnya.
 export async function POST(req: NextRequest) {
-  const auth = await apiUser(["operator_skpd"]);
+  const auth = await apiUser(["operator_skpd", "kepala_bidang"]);
   if (auth.error) return auth.error;
   const skpd = auth.user.skpdId ? await prisma.skpd.findUnique({ where: { id: auth.user.skpdId } }) : null;
-  if (!skpd) return NextResponse.json({ message: "Akun operator belum dikaitkan dengan SKPD. Hubungi admin." }, { status: 422 });
+  if (!skpd) return NextResponse.json({ message: "Akun Anda belum dikaitkan dengan SKPD. Hubungi admin." }, { status: 422 });
   const bidang = auth.user.bidangId ? await prisma.bidang.findUnique({ where: { id: auth.user.bidangId } }) : null;
   if (!bidang || bidang.skpdId !== skpd.id || !bidang.aktif) {
-    return NextResponse.json({ message: "Akun operator belum dikaitkan dengan bidang aktif di SKPD-nya. Hubungi admin." }, { status: 422 });
+    return NextResponse.json({ message: "Akun Anda belum dikaitkan dengan bidang aktif di SKPD-nya. Hubungi admin." }, { status: 422 });
   }
   // pagu (D45/D48): bidang menyusun setelah BAPPERIDA menetapkan pagu SKPD; tanpa pembagian per bidang
   const paguSkpd = await prisma.paguSkpd.findUnique({ where: { tahun_skpdId: { tahun: TAHUN_PRA_RKA, skpdId: skpd.id } } });

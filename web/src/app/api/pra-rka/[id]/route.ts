@@ -38,13 +38,13 @@ const Simpan = z.object({
 // Simpan seluruh isian PRA-RKA (draft/revisi; Kepala SKPD juga saat menunggu persetujuannya).
 // Volume, jumlah, dan total dihitung ulang di server.
 export async function PUT(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id]">) {
-  const auth = await apiUser(["operator_skpd", "kepala_skpd"]);
+  const auth = await apiUser(["operator_skpd", "kepala_bidang", "kepala_skpd"]);
   if (auth.error) return auth.error;
   const { id } = await ctx.params;
   const pra = await prisma.praRka.findUnique({ where: { id } });
   if (!pra) return NextResponse.json({ message: "PRA-RKA tidak ditemukan." }, { status: 404 });
   if (!bisaEdit(auth.user, pra)) {
-    return NextResponse.json({ message: "PRA-RKA hanya dapat diubah oleh operator bidangnya (Draft/Perlu revisi) atau Kepala SKPD (Draft/Perlu revisi/Menunggu Kepala SKPD)." }, { status: 403 });
+    return NextResponse.json({ message: "PRA-RKA hanya dapat diubah oleh operator bidangnya (Draft/Perlu revisi), Kepala Bidang (Draft/Perlu revisi/Menunggu Kepala Bidang), atau Kepala SKPD (Draft/Perlu revisi/Menunggu Kepala SKPD)." }, { status: 403 });
   }
   const body = await bacaJson(req);
   if (body.error) return body.error;
@@ -95,11 +95,13 @@ export async function PUT(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id]
       },
     }),
   ]);
-  if (auth.user.role === "kepala_skpd") {
-    // perubahan oleh Kepala SKPD tampil di riwayat agar bidang mengetahuinya
+  // perubahan oleh pejabat tampil di riwayat agar bidang mengetahuinya: Kepala SKPD selalu (D48),
+  // Kepala Bidang bila mengubah PRA-RKA yang diajukan/disusun operator (D55)
+  const olehKabid = auth.user.role === "kepala_bidang" && (pra.status === "DIAJUKAN_KABID" || pra.dibuatOlehId !== auth.user.id);
+  if (auth.user.role === "kepala_skpd" || olehKabid) {
     await prisma.praRkaRiwayat.create({
       data: { praRkaId: id, aksi: "ubah", dari: pra.status, ke: pra.status, versi: pra.versi, actorId: auth.user.id,
-        catatan: `Isian diubah Kepala SKPD (total ${formatRupiah(total)}).` },
+        catatan: `Isian diubah ${olehKabid ? "Kepala Bidang" : "Kepala SKPD"} (total ${formatRupiah(total)}).` },
     });
   }
   await audit(auth.user.id, "update", "pra_rka", id, { rincian: rincian.length, total: total.toString(), role: auth.user.role });
@@ -108,10 +110,10 @@ export async function PUT(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id]
 
 const Hapus = z.object({ alasan: z.string().trim().max(1000).optional() });
 
-// Hapus PRA-RKA berstatus Draft (D52): operator bidang pemilik atau Kepala SKPD-nya. Status lain ditolak.
+// Hapus PRA-RKA berstatus Draft (D52): operator atau Kepala Bidang di bidangnya (D55), atau Kepala SKPD-nya. Status lain ditolak.
 // Isi terakhir disimpan di audit log; bila Kepala SKPD yang menghapus, alasan wajib dan bidang diberi tahu.
 export async function DELETE(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id]">) {
-  const auth = await apiUser(["operator_skpd", "kepala_skpd"]);
+  const auth = await apiUser(["operator_skpd", "kepala_bidang", "kepala_skpd"]);
   if (auth.error) return auth.error;
   const { id } = await ctx.params;
   const pra = await prisma.praRka.findUnique({ where: { id }, include: { skpd: { select: { nama: true } } } });

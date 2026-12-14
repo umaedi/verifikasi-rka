@@ -21,9 +21,10 @@ const PERLU: Record<
     kosong: "Tidak ada PRA-RKA yang menunggu tindakan Anda.",
   },
   kepala_bidang: {
-    status: ["DIAJUKAN_KABID"],
-    judul: "Menunggu persetujuan Anda",
-    kosong: "Tidak ada PRA-RKA bidang yang menunggu persetujuan.",
+    // Kepala Bidang juga menyusun (D55): draft dan revisi bidang ikut ditampilkan
+    status: ["DIAJUKAN_KABID", "REVISI", "DRAFT"],
+    judul: "Perlu tindakan Anda",
+    kosong: "Tidak ada PRA-RKA bidang yang menunggu persetujuan atau perlu dilengkapi.",
   },
   kepala_skpd: {
     status: ["DIAJUKAN_KADIS"],
@@ -91,7 +92,7 @@ export default async function Beranda() {
         title={`Selamat datang, ${user.nama.split(" ")[0]}`}
         subtitle={`Penyusunan dan persetujuan PRA-RKA Tahun Anggaran ${TAHUN_PRA_RKA}: bidang → Kepala Bidang → Kepala SKPD → BAPPERIDA → BPKAD → SIPD.`}
         action={
-          user.role === "operator_skpd" && (
+          (user.role === "operator_skpd" || user.role === "kepala_bidang") && (
             <Link href="/pra-rka/baru" className="btn btn-primary">
               <FilePlus2 size={16} /> Susun PRA-RKA
             </Link>

@@ -26,7 +26,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/pra-rka/[id]/pe
 
 /** Operator SKPD mengunggah cetakan RKA SIPD atas PRA-RKA yang sudah disetujui BPKAD. */
 export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id]/pencocokan">) {
-  const auth = await apiUser(["operator_skpd"]);
+  const auth = await apiUser(["operator_skpd", "kepala_bidang"]);
   if (auth.error) return auth.error;
   const { id } = await ctx.params;
   const pra = await prisma.praRka.findUnique({ where: { id }, select: { ...REF_AKSES, versi: true, tahun: true } });

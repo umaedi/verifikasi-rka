@@ -41,7 +41,7 @@ flowchart LR
 | Peran | Lingkup | Wewenang utama |
 | --- | --- | --- |
 | `operator_skpd` | bidang | Membuat, mengubah (status `DRAFT`/`REVISI`), dan mengajukan PRA-RKA bidangnya, serta menghapusnya selama masih `DRAFT` (D52). Mengunggah cetakan SIPD untuk pencocokan. |
-| `kepala_bidang` | bidang | Menyetujui atau mengembalikan PRA-RKA bidangnya pada tahap `DIAJUKAN_KABID`. |
+| `kepala_bidang` | bidang | Menyetujui atau mengembalikan PRA-RKA bidangnya pada tahap `DIAJUKAN_KABID`. Ikut menyusun (D55): membuat, mengubah (`DRAFT`/`REVISI`/`DIAJUKAN_KABID`), mengajukan langsung ke `DIAJUKAN_KADIS` dengan tanda tangan tahap `KEPALA_BIDANG`, menghapus `DRAFT`, dan mengunggah cetakan SIPD. |
 | `kepala_skpd` | SKPD | Melihat seluruh PRA-RKA SKPD, mengubah pada `DRAFT`/`REVISI`/`DIAJUKAN_KADIS`, menghapus yang masih `DRAFT` (alasan wajib, bidang diberi tahu; D52), menyetujui tahap `DIAJUKAN_KADIS`, mengelola bidang, mengelola akun `operator_skpd`/`kepala_bidang` di SKPD-nya (`/pengguna-skpd`, nonaktifkan dan reset sandi; NIP pegawai SKPD lain menurut SIAPTUBA ditolak; D54), dan melihat pagu. |
 | `verifikator_bapperida` | lintas SKPD | Memeriksa PRA-RKA tahap `DIAJUKAN_BAPPERIDA` dan mengisi pagu SKPD. |
 | `verifikator_bpkad` | lintas SKPD | Memeriksa PRA-RKA tahap `DIAJUKAN_BPKAD` dan memakai Modul B. |
@@ -54,7 +54,7 @@ flowchart LR
 
 **Pencarian makna kode rekening** (D53): tabel `rekening_cari` (pgvector, `vector(768)`, indeks HNSW cosine) berisi teks sumber, pengetahuan AI, dan embedding per kode rekening belanja aktif. Tabel ini terpisah dari master dan tanpa foreign key, sehingga `TRUNCATE` importer master tidak terhalang; master Kepmendagri tidak pernah diubah. [perkaya_rekening.py](tools/perkaya_rekening.py) mengisinya (LLM per batch 20 kode, lalu embedding `google/gemini-embedding-001`), melewati kode yang teks sumber & modelnya tidak berubah, dan menghapus baris kode yang tidak lagi aktif. **Jalankan ulang setelah impor master.** `GET /api/master/rekening/makna?q=` meminta LLM menjelaskan kueri dalam satu kalimat (mis. nama produk "zoom"), membuat embedding-nya, lalu mengambil 12 kode aktif terdekat dengan bonus skor 0,05 bila pengetahuan AI memuat semua kata pencarian, dan mengembalikan bentuk yang sama dengan pencarian kata kunci ([rekeningPilihan.ts](web/src/lib/rekeningPilihan.ts)); aktif bersama saklar Saran AI, berbagi batas 15 permintaan/menit, dan diaudit sebagai `cari_rekening_ai`.
 
-Hak lihat PRA-RKA diterapkan di [praRka.ts](web/src/lib/praRka.ts) (`bisaLihat`, `bisaEdit`, `bisaHapus`, `bisaPeriksa`, `lingkupDaftar`). Pemeriksa BAPPERIDA/BPKAD hanya melihat PRA-RKA yang sudah pernah diteruskan Kepala SKPD (`sampai_pemeriksa_at`). PRA-RKA lama tanpa bidang hanya terlihat oleh pembuatnya dan Kepala SKPD. Modul B dibatasi ke `admin` dan `verifikator_bpkad` (`AKSES.verifikasiPdf`), tanpa batas per SKPD.
+Hak lihat PRA-RKA diterapkan di [praRka.ts](web/src/lib/praRka.ts) (`bisaLihat`, `bisaEdit`, `bisaAjukan`, `bisaHapus`, `bisaPeriksa`, `lingkupDaftar`). Pemeriksa BAPPERIDA/BPKAD hanya melihat PRA-RKA yang sudah pernah diteruskan Kepala SKPD (`sampai_pemeriksa_at`). PRA-RKA lama tanpa bidang hanya terlihat oleh pembuatnya dan Kepala SKPD. Modul B dibatasi ke `admin` dan `verifikator_bpkad` (`AKSES.verifikasiPdf`), tanpa batas per SKPD.
 
 ## 3. Modul A — PRA-RKA
 

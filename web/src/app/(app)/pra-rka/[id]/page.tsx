@@ -9,7 +9,7 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { waktu } from "@/lib/format";
 import { PERAN_LABEL } from "@/lib/peran";
-import { bisaEdit, bisaHapus, bisaLihat, bisaPeriksa, milikOperator, STATUS_PRA_RKA, TAHAP } from "@/lib/praRka";
+import { bisaAjukan, bisaEdit, bisaHapus, bisaLihat, bisaPeriksa, milikOperator, STATUS_PRA_RKA, TAHAP } from "@/lib/praRka";
 import { muatPraRka } from "@/lib/praRkaData";
 import { infoPagu } from "@/lib/pagu";
 import { saranAiAktif } from "@/lib/saranAi";
@@ -33,6 +33,9 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
     } }),
   ]);
   const periksa = bisaPeriksa(user, ref);
+  const ajukan = bisaAjukan(user, ref);
+  // Kepala Bidang yang mengajukan membubuhkan tanda tangan tahap Kepala Bidang (D55)
+  const ajukanKabid = ajukan && user.role === "kepala_bidang";
   const pencocokan = data.status === "DISETUJUI"
     ? await prisma.pencocokanSipd.findMany({
       where: { praRkaId: id }, orderBy: { createdAt: "desc" }, take: 10,
@@ -61,13 +64,14 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
         key={data.updatedAt + data.status}
         data={data}
         bisaEdit={bisaEdit(user, ref)}
-        bisaAjukan={user.role === "operator_skpd"}
+        bisaAjukan={ajukan}
+        ajukanKabid={ajukanKabid}
         bisaHapus={bisaHapus(user, ref)}
         saranAi={saranAiAktif()}
         bisaPeriksa={periksa}
         tahap={TAHAP[data.status]?.label ?? null}
         catatan={catatan.map((c) => ({ id: c.id, target: c.target, isi: c.isi, tahap: c.tahap, versi: c.versi }))}
-        penandaPemeriksa={periksa ? await identitasPemeriksa(prisma, user) : null}
+        penandaPemeriksa={periksa || ajukanKabid ? await identitasPemeriksa(prisma, user) : null}
         // angka pagu: Kepala SKPD, pemeriksa, admin; tidak untuk operator & Kepala Bidang (D48)
         pagu={["kepala_skpd", "verifikator_bapperida", "verifikator_bpkad", "admin"].includes(user.role)
           ? await infoPagu({ id: data.id, tahun: data.tahun, skpdId: data.skpd.id }) : null}
