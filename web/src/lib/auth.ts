@@ -15,6 +15,11 @@ export async function getCurrentUser() {
   return user;
 }
 
+/** Tujuan setelah login yang diizinkan: hanya halaman verifikasi tanda tangan /v/<uuid> (D56), mencegah open redirect. */
+export function lanjutAman(x: unknown): string | null {
+  return typeof x === "string" && /^\/v\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x) ? x : null;
+}
+
 export type CurrentUser = NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
 
 /** Halaman/aksi yang butuh login dan salah satu peran. Akun dengan sandi sementara diarahkan ganti sandi. */

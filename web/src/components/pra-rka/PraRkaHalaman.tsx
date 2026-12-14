@@ -3,7 +3,6 @@
 import { CheckCircle2, CircleAlert, Loader2, LocateFixed, Play, Save, Send, Trash2, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { SignaturePad, type TandaTangan } from "@/components/SignaturePad";
 import { Badge, Card, SeverityBadge } from "@/components/ui";
 import { rupiah } from "@/lib/format";
 import type { InfoPagu } from "@/lib/pagu";
@@ -64,7 +63,7 @@ export function PraRkaHalaman({ data, bisaEdit, bisaAjukan, ajukanKabid = false,
   const [pesan, setPesan] = useState<{ ok: boolean; teks: string } | null>(null);
   const [pracekStatus, setPracekStatus] = useState(data.pracekStatus);
   const [pracek, setPracek] = useState<PracekView | null>(data.pracek);
-  const [ttd, setTtd] = useState<TandaTangan | null>(null);
+  const [ttd, setTtd] = useState(false); // pernyataan tanda tangan elektronik QR dicentang (D56)
 
   const setIsian = (f: (i: Isian) => Isian) => { setIsianRaw(f); setUbah(true); };
 
@@ -127,7 +126,7 @@ export function PraRkaHalaman({ data, bisaEdit, bisaAjukan, ajukanKabid = false,
     const catatanBaris = Object.entries(catatanBaru).filter(([, v]) => v.trim()).map(([target, isi]) => ({ target, isi }));
     const r = await panggil(nama, `/api/pra-rka/${data.id}/aksi`, {
       method: "POST",
-      body: JSON.stringify({ aksi: nama, catatan: catatanUmum, catatanBaris, ...(nama !== "kembalikan" && ttd ? { tandaTangan: ttd } : {}) }),
+      body: JSON.stringify({ aksi: nama, catatan: catatanUmum, catatanBaris, ...(nama !== "kembalikan" && ttd ? { setuju: true } : {}) }),
     });
     if (r) {
       setCatatanBaru({});
@@ -172,19 +171,15 @@ export function PraRkaHalaman({ data, bisaEdit, bisaAjukan, ajukanKabid = false,
                 <>
                   {ajukanKabid && (
                     <div className="rounded border border-line p-2">
-                      <p className="mb-1 text-xs text-muted">Tanda tangan Kepala Bidang: pengajuan Anda sekaligus persetujuan tahap Kepala Bidang.</p>
-                      <SignaturePad onChange={setTtd} disabled={!!sibuk} />
-                      {penandaPemeriksa && (
-                        <p className="text-xs"><b className="text-heading">{penandaPemeriksa.nama}</b><br />
-                          <span className="text-muted">{penandaPemeriksa.nip ? `NIP ${penandaPemeriksa.nip}` : "Akun tanpa data pegawai"}{penandaPemeriksa.jabatan ? ` · ${penandaPemeriksa.jabatan}` : ""}</span></p>
-                      )}
+                      <p className="mb-2 text-xs text-muted">Pengajuan Anda sekaligus persetujuan tahap Kepala Bidang.</p>
+                      <PernyataanTtd penanda={penandaPemeriksa} centang={ttd} ubah={setTtd} sibuk={!!sibuk} />
                     </div>
                   )}
                   <button onClick={() => aksi("ajukan")} disabled={!!sibuk || !siapAjukan || (ajukanKabid && !ttd)} className="btn btn-primary justify-center">
                     {sibuk === "ajukan" ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />} Ajukan ke {tujuanAjukan}
                   </button>
                   {!siapAjukan && <p className="text-xs text-muted">Ajukan aktif setelah isian disimpan dan pra-cek bersih dari Error.</p>}
-                  {siapAjukan && ajukanKabid && !ttd && <p className="text-xs text-muted">Ajukan aktif setelah tanda tangan dibubuhkan.</p>}
+                  {siapAjukan && ajukanKabid && !ttd && <p className="text-xs text-muted">Ajukan aktif setelah pernyataan tanda tangan dicentang.</p>}
                   {siapAjukan && <p className="text-xs text-muted">Disetujui {tujuanAjukan}{tujuanAjukan === "Kepala Bidang" ? " lalu Kepala SKPD" : ""} sebelum diteruskan ke BAPPERIDA.</p>}
                 </>
               ) : (
@@ -250,25 +245,42 @@ export function PraRkaHalaman({ data, bisaEdit, bisaAjukan, ajukanKabid = false,
               {Object.keys(catatanBaru).length > 0 && <> <Badge tone="danger">{Object.keys(catatanBaru).length} catatan bagian</Badge></>}
             </p>
             <textarea value={catatanUmum} onChange={(e) => setCatatanUmum(e.target.value)} rows={4} className="input mb-3" placeholder="Catatan umum (wajib bila dikembalikan tanpa catatan bagian)" />
-            <p className="mb-1 text-xs text-muted">Tanda tangan persetujuan{tahap === "Kepala SKPD" ? " (dicetak sebagai penanda tangan RKA)" : ""}</p>
-            <SignaturePad onChange={setTtd} disabled={!!sibuk} />
-            {penandaPemeriksa && (
-              <p className="mb-3 text-xs"><b className="text-heading">{penandaPemeriksa.nama}</b><br />
-                <span className="text-muted">{penandaPemeriksa.nip ? `NIP ${penandaPemeriksa.nip}` : "Akun tanpa data pegawai"}{penandaPemeriksa.jabatan ? ` · ${penandaPemeriksa.jabatan}` : ""}</span></p>
-            )}
+            <p className="mb-1 text-xs text-muted">Tanda tangan elektronik (QR){tahap === "Kepala SKPD" ? ", dicetak sebagai penanda tangan RKA" : ""}</p>
+            <div className="mb-3"><PernyataanTtd penanda={penandaPemeriksa} centang={ttd} ubah={setTtd} sibuk={!!sibuk} /></div>
             <div className="grid grid-cols-2 gap-2">
               <button onClick={() => aksi("kembalikan")} disabled={!!sibuk} className="btn btn-outline justify-center hover:!border-danger hover:!text-danger-ink">
                 {sibuk === "kembalikan" ? <Loader2 size={16} className="animate-spin" /> : <Undo2 size={16} />} Kembalikan
               </button>
-              <button onClick={() => aksi("setujui")} disabled={!!sibuk || !ttd || !siapSetujui} title={ttd ? undefined : "Tanda tangan dulu"} className="btn btn-primary justify-center">
+              <button onClick={() => aksi("setujui")} disabled={!!sibuk || !ttd || !siapSetujui} title={ttd ? undefined : "Centang pernyataan tanda tangan dulu"} className="btn btn-primary justify-center">
                 {sibuk === "setujui" ? <Loader2 size={16} className="animate-spin" /> : <CheckCircle2 size={16} />} Setujui
               </button>
             </div>
             {!siapSetujui && <p className="mt-2 text-xs text-warning-ink">Isian diubah: simpan lalu jalankan pra-cek sampai bersih dari Error sebelum menyetujui.</p>}
-            {!ttd && <p className="mt-2 text-xs text-muted">Setujui aktif setelah tanda tangan dibubuhkan. Kembalikan tidak memerlukan tanda tangan.</p>}
+            {!ttd && <p className="mt-2 text-xs text-muted">Setujui aktif setelah pernyataan tanda tangan dicentang. Kembalikan tidak memerlukan tanda tangan.</p>}
           </Card>
         )}
       </aside>
     </div>
+  );
+}
+
+/** Pernyataan tanda tangan elektronik (D56): QR verifikasi dibuat server saat aksi dijalankan. */
+function PernyataanTtd({ penanda, centang, ubah, sibuk }: {
+  penanda: { nama: string; nip: string | null; jabatan: string | null } | null;
+  centang: boolean;
+  ubah: (v: boolean) => void;
+  sibuk: boolean;
+}) {
+  return (
+    <label className="flex cursor-pointer gap-2 rounded bg-page p-2 text-xs">
+      <input type="checkbox" checked={centang} onChange={(e) => ubah(e.target.checked)} disabled={sibuk} className="mt-0.5 h-4 w-4 shrink-0 accent-primary" />
+      <span>
+        Saya menyetujui isian PRA-RKA yang tampil saat ini dan membubuhkan tanda tangan elektronik berupa QR yang memuat identitas saya dan waktu penandatanganan.
+        {penanda && (
+          <span className="mt-1 block"><b className="text-heading">{penanda.nama}</b>
+            <span className="block text-muted">{penanda.nip ? `NIP ${penanda.nip}` : "Akun tanpa data pegawai"}{penanda.jabatan ? ` · ${penanda.jabatan}` : ""}</span></span>
+        )}
+      </span>
+    </label>
   );
 }

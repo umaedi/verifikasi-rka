@@ -1,36 +1,31 @@
 import { createHash } from "node:crypto";
-import { z } from "zod";
+import QRCode from "qrcode";
 import type { Role } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 import { PERAN_LABEL } from "@/lib/peran";
 
-// Tanda tangan goresan kanvas (SignaturePad) dikirim sebagai data URL PNG.
-// Bukan TTE tersertifikasi: integritasnya dijaga dengan SHA-256 gambar dan
-// SHA-256 snapshot versi isian yang ditandatangani.
-export const TandaTanganInput = z.object({
-  png: z.string().max(400_000),
-  titik: z.number().int().min(0).max(100_000), // jumlah titik goresan di klien
-});
-export type TandaTanganInput = z.infer<typeof TandaTanganInput>;
-
-const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-const MIN_TITIK = 15;
-const MAKS_BYTE = 250_000;
+// Tanda tangan elektronik berupa QR (D56): penanda tangan mencentang pernyataan persetujuan, server
+// membuat QR berisi tautan verifikasi /v/<id> (id acak UUID). Bukan TTE tersertifikasi BSrE: integritasnya
+// dijaga SHA-256 snapshot versi isian yang ditandatangani, dicek ulang di halaman verifikasi.
+// Tanda tangan goresan kanvas lama tetap tersimpan sebagai PNG di kolom yang sama.
+export const PERNYATAAN_TTD = "Saya menyetujui isian PRA-RKA versi ini dan membubuhkan tanda tangan elektronik.";
 
 export function sha256(data: Buffer | string) {
   return createHash("sha256").update(data).digest("hex");
 }
 
-/** Kembalikan buffer PNG, atau pesan galat untuk pengguna. */
-export function bacaTandaTangan(t: TandaTanganInput | undefined): { png: Buffer } | { error: string } {
-  if (!t) return { error: "Bubuhkan tanda tangan pada kotak tanda tangan terlebih dahulu." };
-  if (t.titik < MIN_TITIK) return { error: "Tanda tangan terlalu pendek; ulangi tanda tangan." };
-  const m = /^data:image\/png;base64,([A-Za-z0-9+/=]+)$/.exec(t.png);
-  if (!m) return { error: "Format tanda tangan tidak dikenali (harus PNG)." };
-  const png = Buffer.from(m[1], "base64");
-  if (png.length > MAKS_BYTE) return { error: "Berkas tanda tangan terlalu besar." };
-  if (png.length < 100 || !png.subarray(0, 8).equals(PNG_MAGIC)) return { error: "Berkas tanda tangan bukan PNG yang sah." };
-  return { png };
+/** Alamat dasar aplikasi untuk tautan di QR: APP_URL, atau asal permintaan. */
+export function alamatApp(origin: string) {
+  return (process.env.APP_URL || origin).replace(/\/$/, "");
+}
+
+export function urlVerifikasi(base: string, id: string) {
+  return `${base}/v/${id}`;
+}
+
+/** PNG QR tanda tangan; isinya hanya tautan verifikasi agar QR kecil dan tetap terbaca saat dicetak. */
+export function buatQrTandaTangan(base: string, id: string): Promise<Buffer> {
+  return QRCode.toBuffer(urlVerifikasi(base, id), { type: "png", errorCorrectionLevel: "M", margin: 1, width: 300 });
 }
 
 /** JSON kanonik (kunci terurut) agar hash snapshot stabil setelah lewat jsonb. */

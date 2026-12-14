@@ -217,19 +217,17 @@ def main():
     st, d = aksi(op, "ajukan")
     cek("ajukan (tanpa tanda tangan) -> menunggu Kepala Bidang, versi 1", st == 200 and d == {"status": "DIAJUKAN_KABID", "versi": 1}, d)
     cek("BAPPERIDA belum melihat PRA-RKA di tahap Kepala Bidang (404)", bap.halaman(f"/pra-rka/{pid}")[0] == 404)
-    st, _ = aksi(kadis, "setujui", tandaTangan=TTD)
+    st, _ = aksi(kadis, "setujui", setuju=True)
     cek("Kepala SKPD belum berwenang di tahap Kepala Bidang (403)", st == 403)
     st, _ = aksi(op, "ajukan")
     cek("operator tidak dapat mengajukan dua kali (403)", st == 403)
     st, _ = aksi(kabid, "setujui")
-    cek("Kepala Bidang setujui tanpa tanda tangan ditolak (422)", st == 422)
-    st, _ = aksi(kabid, "setujui", tandaTangan={"png": TTD["png"], "titik": 3})
-    cek("tanda tangan terlalu pendek ditolak (422)", st == 422)
-    st, _ = aksi(kabid, "setujui", tandaTangan={"png": "data:image/png;base64,QUJDRA==", "titik": 99})
-    cek("tanda tangan bukan PNG ditolak (422)", st == 422)
-    st, d = aksi(kabid, "setujui", tandaTangan=TTD)
+    cek("Kepala Bidang setujui tanpa pernyataan tanda tangan ditolak (422)", st == 422)
+    st, _ = aksi(kabid, "setujui", setuju=False)
+    cek("pernyataan tanda tangan bernilai false ditolak (422)", st == 422)
+    st, d = aksi(kabid, "setujui", setuju=True)
     cek("Kepala Bidang setujui -> menunggu Kepala SKPD", st == 200 and d["status"] == "DIAJUKAN_KADIS", d)
-    st, _ = aksi(kabid, "setujui", tandaTangan=TTD)
+    st, _ = aksi(kabid, "setujui", setuju=True)
     cek("Kepala Bidang tidak dapat menyetujui tahap Kepala SKPD (403)", st == 403)
 
     # D48: Kepala SKPD dapat mengubah isian; operator tidak saat menunggu Kepala SKPD
@@ -241,7 +239,7 @@ def main():
     cek("Kepala SKPD mengubah isian saat menunggu persetujuannya", st == 200, d)
     cek("perubahan Kepala SKPD tercatat di riwayat", db.execute(
         "SELECT count(*) FROM pra_rka_riwayat WHERE pra_rka_id=%s AND aksi='ubah'", (pid,)).fetchone()[0] == 1)
-    st, d = aksi(kadis, "setujui", tandaTangan=TTD)
+    st, d = aksi(kadis, "setujui", setuju=True)
     cek("setujui setelah diubah tanpa pra-cek ulang ditolak (422)", st == 422 and "pra-cek" in d.get("message", ""), (st, d))
     kadis.api("POST", f"/api/pra-rka/{pid}/pracek")
     tunggu_pracek(kadis, pid)
@@ -249,17 +247,17 @@ def main():
         lain = db.execute("SELECT COALESCE(sum(total_anggaran),0) FROM pra_rka WHERE tahun=2027 AND skpd_id=%s AND id<>%s "
                           "AND sampai_pemeriksa_at IS NOT NULL", (SKPD_KOMINFO, pid)).fetchone()[0]
         db.execute("UPDATE pagu_skpd SET nilai=%s WHERE tahun=2027 AND skpd_id=%s", (int(lain) + 1000000, SKPD_KOMINFO))
-        st, d = aksi(kadis, "setujui", tandaTangan=TTD)
+        st, d = aksi(kadis, "setujui", setuju=True)
         cek("Kepala SKPD setujui melebihi pagu SKPD ditolak (422)", st == 422 and "melebihi pagu SKPD" in d.get("message", ""), (st, d))
         db.execute("UPDATE pagu_skpd SET nilai=%s WHERE tahun=2027 AND skpd_id=%s", (PAGU_BESAR, SKPD_KOMINFO))
-    st, d = aksi(kadis, "setujui", tandaTangan=TTD)
+    st, d = aksi(kadis, "setujui", setuju=True)
     cek("Kepala SKPD setujui isian yang diubah -> BAPPERIDA, versi baru 2", st == 200 and d == {"status": "DIAJUKAN_BAPPERIDA", "versi": 2}, d)
     isian = ubah
     cek("BAPPERIDA melihat PRA-RKA setelah diteruskan Kepala SKPD", bap.halaman(f"/pra-rka/{pid}")[0] == 200)
 
     st, _ = op.unggah(f"/api/pra-rka/{pid}/pencocokan", "sipd.pdf", b"%PDF-1.4\n%%EOF\n")
     cek("unggah cetakan SIPD sebelum disetujui BPKAD ditolak (409)", st == 409)
-    st, _ = aksi(bpk, "setujui", tandaTangan=TTD)
+    st, _ = aksi(bpk, "setujui", setuju=True)
     cek("BPKAD belum berwenang di tahap BAPPERIDA (403)", st == 403)
     st, _ = aksi(bap, "kembalikan")
     cek("kembalikan tanpa catatan ditolak (422)", st == 422)
@@ -285,15 +283,15 @@ def main():
     cek("Kepala Bidang kembalikan -> REVISI", st == 200 and d["status"] == "REVISI", d)
     st, d = aksi(op, "ajukan")
     cek("ajukan lagi -> Kepala Bidang, versi 4", st == 200 and d == {"status": "DIAJUKAN_KABID", "versi": 4}, d)
-    aksi(kabid, "setujui", tandaTangan=TTD)
-    st, d = aksi(kadis, "setujui", tandaTangan=TTD)
+    aksi(kabid, "setujui", setuju=True)
+    st, d = aksi(kadis, "setujui", setuju=True)
     cek("disetujui ulang Kepala SKPD tanpa perubahan -> BAPPERIDA (D33), versi tetap 4", st == 200 and d == {"status": "DIAJUKAN_BAPPERIDA", "versi": 4}, d)
 
     st, _ = aksi(bap, "setujui", catatan="Sesuai Renja 2027")
     cek("setujui tanpa tanda tangan ditolak (422)", st == 422)
-    st, d = aksi(bap, "setujui", catatan="Sesuai Renja 2027", tandaTangan=TTD)
+    st, d = aksi(bap, "setujui", catatan="Sesuai Renja 2027", setuju=True)
     cek("BAPPERIDA setujui -> BPKAD", st == 200 and d["status"] == "DIAJUKAN_BPKAD", d)
-    st, d = aksi(bpk, "setujui", tandaTangan=TTD)
+    st, d = aksi(bpk, "setujui", setuju=True)
     cek("BPKAD setujui -> DISETUJUI", st == 200 and d["status"] == "DISETUJUI", d)
     st, _ = op.api("PUT", f"/api/pra-rka/{pid}", isian)
     cek("PRA-RKA disetujui terkunci (403)", st == 403)
@@ -312,8 +310,13 @@ def main():
         [(t[1], t[2]) for t in ttd] == [("KEPALA_BIDANG", 1), ("KEPALA_SKPD", 2), ("KEPALA_BIDANG", 4), ("KEPALA_SKPD", 4),
                                         ("BAPPERIDA", 4), ("BPKAD", 4)], ttd)
     cek("tanda tangan Kepala SKPD atas nama akun Kepala SKPD", ttd and ttd[1][3] == "Kepala SKPD", ttd and ttd[1][3])
-    h_png = hashlib.sha256(base64.b64decode(TTD["png"].split(",", 1)[1])).hexdigest()
-    cek("SHA-256 gambar tersimpan sesuai", all(t[4] == h_png for t in ttd))
+    # D56: tanda tangan berupa QR tautan verifikasi /v/<id>, dibuat server
+    gambar = db.execute("SELECT id, gambar, gambar_sha256 FROM pra_rka_tanda_tangan WHERE pra_rka_id=%s", (pid,)).fetchall()
+    cek("tanda tangan QR: PNG dengan SHA-256 sesuai dan unik per penanda tangan",
+        all(bytes(g[1])[:8] == b"\x89PNG\r\n\x1a\n" and hashlib.sha256(bytes(g[1])).hexdigest() == g[2] for g in gambar)
+        and len({g[2] for g in gambar}) == len(gambar))
+    with bpk.op.open(f"{base}/v/{ttd[-1][0]}") as r:
+        cek("halaman verifikasi QR: tanda tangan sah", r.status == 200 and "Tanda tangan sah" in r.read().decode())
     cek("Kepala SKPD v2 mengikat isian ubahannya (berbeda dari v1); persetujuan v4 mengikat snapshot yang sama",
         ttd[0][5] != ttd[1][5] and len({t[5] for t in ttd[2:]}) == 1)
     st, _ = bpk.halaman(f"/api/pra-rka/{pid}/tanda-tangan/{ttd[-1][0]}")
@@ -338,7 +341,7 @@ def main():
     tunggu_pracek(kabid, pidk)
     st, d = kabid.api("POST", f"/api/pra-rka/{pidk}/aksi", {"aksi": "ajukan"})
     cek("ajukan Kepala Bidang tanpa tanda tangan ditolak (422)", st == 422, d)
-    st, d = kabid.api("POST", f"/api/pra-rka/{pidk}/aksi", {"aksi": "ajukan", "tandaTangan": TTD})
+    st, d = kabid.api("POST", f"/api/pra-rka/{pidk}/aksi", {"aksi": "ajukan", "setuju": True})
     cek("ajukan Kepala Bidang langsung ke Kepala SKPD", st == 200 and d.get("status") == "DIAJUKAN_KADIS", d)
     cek("tanda tangan tahap Kepala Bidang tersimpan",
         db.execute("SELECT count(*) FROM pra_rka_tanda_tangan WHERE pra_rka_id=%s AND tahap='KEPALA_BIDANG'", (pidk,)).fetchone()[0] == 1)

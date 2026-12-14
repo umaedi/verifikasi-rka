@@ -102,6 +102,7 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
                       <p className="font-semibold text-heading">{r.tandaTangan.nama}</p>
                       <p className="text-muted">{r.tandaTangan.nip ? `NIP ${r.tandaTangan.nip}` : "tanpa NIP"}{r.tandaTangan.jabatan ? ` · ${r.tandaTangan.jabatan}` : ""}</p>
                       <p className="font-mono text-[10px] text-muted" title="SHA-256 snapshot isian versi yang ditandatangani">#{r.tandaTangan.snapshotSha256.slice(0, 12)}</p>
+                      <Link href={`/v/${r.tandaTangan.id}`} className="text-primary hover:underline">Verifikasi tanda tangan</Link>
                     </div>
                   </div>
                 )}

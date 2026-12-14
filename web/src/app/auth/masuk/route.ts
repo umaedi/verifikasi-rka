@@ -1,6 +1,6 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { urlApp } from "@/lib/urlApp";
-import { audit } from "@/lib/auth";
+import { audit, lanjutAman } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { cocokSandi } from "@/lib/sandi";
 import { tautkanSiaptuba } from "@/lib/siaptubaDb";
@@ -13,10 +13,11 @@ const KUNCI_MENIT = 15;
 const PER_IP = new Map<string, { n: number; sampai: number }>();
 const IP_MAKS = 30, IP_JENDELA_MS = 15 * 60 * 1000;
 
-function kembali(req: NextRequest, pesan: string, nip?: string) {
+function kembali(req: NextRequest, pesan: string, nip?: string, lanjut?: string | null) {
   const u = urlApp("/login", req);
   u.searchParams.set("error", pesan);
   if (nip) u.searchParams.set("nip", nip);
+  if (lanjut) u.searchParams.set("lanjut", lanjut);
   return NextResponse.redirect(u, 303);
 }
 
@@ -32,12 +33,13 @@ export async function POST(req: NextRequest) {
   const form = await req.formData();
   const nip = String(form.get("nip") ?? "").replace(/\D/g, "");
   const sandi = String(form.get("sandi") ?? "");
-  if (!nip || !sandi) return kembali(req, "Isi NIP dan kata sandi.", nip);
+  const lanjut = lanjutAman(form.get("lanjut"));
+  if (!nip || !sandi) return kembali(req, "Isi NIP dan kata sandi.", nip, lanjut);
 
   const user = await prisma.user.findUnique({ where: { nip } });
   if (user?.terkunciSampai && user.terkunciSampai.getTime() > now) {
     const jam = user.terkunciSampai.toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" });
-    return kembali(req, `Akun dikunci sementara karena terlalu banyak percobaan gagal. Coba lagi setelah pukul ${jam} WIB.`, nip);
+    return kembali(req, `Akun dikunci sementara karena terlalu banyak percobaan gagal. Coba lagi setelah pukul ${jam} WIB.`, nip, lanjut);
   }
   // selalu menghitung hash (juga bila NIP tidak ada) agar waktu respons tidak membocorkan NIP terdaftar
   const cocok = await cocokSandi(sandi, user?.passwordHash);
@@ -53,7 +55,7 @@ export async function POST(req: NextRequest) {
       await audit(user.id, kunci ? "login_dikunci" : "login_gagal", "user", user.id, { ip });
     }
     // akun nonaktif dengan sandi benar mendapat pesan yang sama: tidak mengungkap status akun
-    return kembali(req, "NIP atau kata sandi salah.", nip);
+    return kembali(req, "NIP atau kata sandi salah.", nip, lanjut);
   }
 
   await prisma.user.update({ where: { id: user.id }, data: { gagalMasuk: 0, terkunciSampai: null, lastLoginAt: new Date() } });
@@ -66,5 +68,5 @@ export async function POST(req: NextRequest) {
       try { await tautkanSiaptuba(user.id, nipUser); } catch (e) { console.warn("[siaptuba] gagal menautkan akun:", (e as Error).message); }
     });
   }
-  return NextResponse.redirect(urlApp(user.wajibGantiSandi ? "/akun/sandi" : "/", req), 303);
+  return NextResponse.redirect(urlApp(user.wajibGantiSandi ? "/akun/sandi" : lanjut ?? "/", req), 303);
 }

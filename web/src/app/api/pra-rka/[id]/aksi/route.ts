@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import type { PraRkaStatus } from "@/generated/prisma/enums";
@@ -8,16 +9,16 @@ import { bisaAjukan, bisaPeriksa, TAHAP } from "@/lib/praRka";
 import { antrekanNotifikasiAlur } from "@/lib/notifikasi";
 import { cekPagu, infoPagu } from "@/lib/pagu";
 import { snapshotPraRka } from "@/lib/praRkaData";
-import { bacaTandaTangan, hashIsian, hashSnapshot, identitasPemeriksa, sha256, TandaTanganInput } from "@/lib/tandaTangan";
+import { alamatApp, buatQrTandaTangan, hashIsian, hashSnapshot, identitasPemeriksa, sha256 } from "@/lib/tandaTangan";
 
 const Aksi = z.object({
   aksi: z.enum(["ajukan", "setujui", "kembalikan"]),
   catatan: z.string().trim().max(2000).optional(),
   // catatan pemeriksa per bagian: umum | header | indikator | rincian:<id>
   catatanBaris: z.array(z.object({ target: z.string().max(80), isi: z.string().trim().min(1).max(2000) })).max(200).optional(),
-  // wajib untuk setujui (Kepala Bidang, Kepala SKPD, BAPPERIDA, BPKAD) dan untuk ajukan oleh Kepala Bidang (D55);
-  // ajukan oleh operator tanpa tanda tangan
-  tandaTangan: TandaTanganInput.optional(),
+  // pernyataan tanda tangan elektronik (QR, D56): wajib untuk setujui (Kepala Bidang, Kepala SKPD,
+  // BAPPERIDA, BPKAD) dan untuk ajukan oleh Kepala Bidang (D55); ajukan oleh operator tanpa tanda tangan
+  setuju: z.literal(true).optional(),
 });
 
 type Pracek = { jumlah?: { E: number } } | null;
@@ -30,7 +31,7 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
   if (body.error) return body.error;
   const p = Aksi.safeParse(body.data);
   if (!p.success) return NextResponse.json({ message: p.error.issues[0].message }, { status: 422 });
-  const { aksi, catatan, catatanBaris = [], tandaTangan } = p.data;
+  const { aksi, catatan, catatanBaris = [], setuju } = p.data;
   const pra = await prisma.praRka.findUnique({ where: { id }, include: { _count: { select: { rincian: true } }, skpd: { select: { nama: true } } } });
   if (!pra) return NextResponse.json({ message: "PRA-RKA tidak ditemukan." }, { status: 404 });
 
@@ -86,11 +87,11 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
   }
 
   // tanda tangan: setiap persetujuan oleh pejabat/pemeriksa yang bertindak, termasuk pengajuan Kepala Bidang
-  let ttd: Buffer | null = null;
+  let ttd: { id: string; png: Buffer } | null = null;
   if (aksi === "setujui" || ajukanKabid) {
-    const t = bacaTandaTangan(tandaTangan);
-    if ("error" in t) return NextResponse.json({ message: t.error }, { status: 422 });
-    ttd = t.png;
+    if (!setuju) return NextResponse.json({ message: "Centang pernyataan tanda tangan elektronik terlebih dahulu." }, { status: 422 });
+    const ttdId = randomUUID();
+    ttd = { id: ttdId, png: await buatQrTandaTangan(alamatApp(req.nextUrl.origin), ttdId) };
   }
 
   const tahapNama = ajukanKabid ? TAHAP.DIAJUKAN_KABID!.nama : TAHAP[pra.status]?.nama;
@@ -118,8 +119,8 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
       const penanda = await identitasPemeriksa(tx, auth.user);
       await tx.praRkaTandaTangan.create({
         data: {
-          praRkaId: id, riwayatId: riwayat.id, tahap: tahapNama!, versi, ...penanda,
-          gambar: new Uint8Array(ttd), gambarSha256: sha256(ttd), snapshotSha256: hashSnapshot(snap.snapshot), actorId: auth.user.id,
+          id: ttd.id, praRkaId: id, riwayatId: riwayat.id, tahap: tahapNama!, versi, ...penanda,
+          gambar: new Uint8Array(ttd.png), gambarSha256: sha256(ttd.png), snapshotSha256: hashSnapshot(snap.snapshot), actorId: auth.user.id,
         },
       });
     }

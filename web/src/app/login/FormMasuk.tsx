@@ -4,12 +4,13 @@ import { ArrowRight, Eye, EyeOff, IdCard, Loader2, Lock } from "lucide-react";
 import { useState } from "react";
 
 /** Form login NIP + kata sandi (dikirim biasa ke /auth/masuk; tetap berfungsi tanpa JavaScript). */
-export function FormMasuk({ nipAwal }: { nipAwal: string }) {
+export function FormMasuk({ nipAwal, lanjut }: { nipAwal: string; lanjut?: string | null }) {
   const [tampil, setTampil] = useState(false);
   const [sibuk, setSibuk] = useState(false);
   const labelMata = tampil ? "Sembunyikan kata sandi" : "Tampilkan kata sandi";
   return (
     <form action="/auth/masuk" method="post" className="space-y-5" onSubmit={() => setSibuk(true)}>
+      {lanjut && <input type="hidden" name="lanjut" value={lanjut} />}
       <div>
         <label className="label !text-[0.7rem] !tracking-wider text-muted" htmlFor="nip">NIP</label>
         <div className="relative">

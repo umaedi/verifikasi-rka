@@ -162,10 +162,11 @@ export default async function CetakPraRka({ params }: PageProps<"/cetak/pra-rka/
               <td colSpan={4} className="c" style={{ fontSize: "9pt", verticalAlign: "top" }}>
                 Kab. Tulang Bawang, {c.skpdTtd ? tanggal(c.skpdTtd.createdAt) : ".............................."}<br />
                 {c.skpdTtd?.jabatan ?? c.kepalaAkun?.jabatan ?? kepala?.jabatan ?? `Kepala ${d.skpd.nama}`}
-                <div style={{ height: 72, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- gambar privat lewat API ber-otorisasi */}
-                  {c.skpdTtd && <img src={imgTtd(c.skpdTtd.id)} alt="Tanda tangan Kepala SKPD" style={{ maxHeight: 70 }} />}
+                <div style={{ height: 100, display: "flex", alignItems: "center", justifyContent: "center" }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- gambar privat lewat API ber-otorisasi; QR verifikasi (D56) ≈ 25 mm */}
+                  {c.skpdTtd && <img src={imgTtd(c.skpdTtd.id)} alt="Tanda tangan Kepala SKPD" style={{ maxHeight: 96 }} />}
                 </div>
+                {c.skpdTtd && <div style={{ fontSize: "6.5pt", marginBottom: 2 }}>Ditandatangani elektronik {waktu(c.skpdTtd.createdAt)} WIB</div>}
                 {c.skpdTtd?.nama ?? c.kepalaAkun?.nama ?? kepala?.namaLengkap ?? ".............................."}<br />
                 NIP. {c.skpdTtd?.nip ?? c.kepalaAkun?.nip ?? kepala?.nip ?? ""}
               </td>
@@ -194,9 +195,10 @@ export default async function CetakPraRka({ params }: PageProps<"/cetak/pra-rka/
                 <td>{p.ttd?.nama ?? ""}</td>
                 <td>{p.ttd?.nip ?? ""}</td>
                 <td>{p.ttd?.jabatan ? `${p.ttd.jabatan} (${p.label})` : p.label}</td>
-                <td className="c" style={{ height: 40, padding: 1 }}>
-                  {/* eslint-disable-next-line @next/next/no-img-element -- gambar privat lewat API ber-otorisasi */}
-                  {p.ttd && <img src={imgTtd(p.ttd.id)} alt={`Tanda tangan ${p.label}`} style={{ maxHeight: 38, margin: "0 auto" }} />}
+                <td className="c" style={{ height: 70, padding: 1 }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- gambar privat lewat API ber-otorisasi; QR verifikasi (D56) */}
+                  {p.ttd && <img src={imgTtd(p.ttd.id)} alt={`Tanda tangan ${p.label}`} style={{ maxHeight: 62, margin: "0 auto" }} />}
+                  {p.ttd && <div style={{ fontSize: "6pt" }}>{waktu(p.ttd.createdAt)} WIB</div>}
                 </td>
               </tr>
             ))}

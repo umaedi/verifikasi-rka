@@ -255,7 +255,7 @@ def main():
 
     def aksi(sesi, pid, nama, harap, **kw):
         if nama == "setujui":
-            kw.setdefault("tandaTangan", ttd[next(k for k, v in s.items() if v is sesi)])
+            kw.setdefault("setuju", True)  # tanda tangan QR dibuat server (D56)
         d = harus(*sesi.api("POST", f"/api/pra-rka/{pid}/aksi", {"aksi": nama, **kw}), f"{nama} {pid}")
         if d.get("status") != harap:
             raise SystemExit(f"{nama}: status {d.get('status')}, diharapkan {harap}")

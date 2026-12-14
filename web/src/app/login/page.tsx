@@ -2,7 +2,7 @@ import { CircleCheck } from "lucide-react";
 import Image from "next/image";
 import { redirect } from "next/navigation";
 import { FUNGSI_APLIKASI, KEPANJANGAN_APLIKASI, NAMA_APLIKASI, TAGLINE_APLIKASI } from "@/lib/aplikasi";
-import { getCurrentUser } from "@/lib/auth";
+import { getCurrentUser, lanjutAman } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { devLoginEnabled } from "@/lib/env";
 import { TAHUN_PRA_RKA } from "@/lib/praRka";
@@ -13,13 +13,14 @@ export const metadata = { title: "Masuk" };
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   const user = await getCurrentUser();
+  const lanjut = lanjutAman((await searchParams).lanjut);
   if (user)
     redirect(
       user.wajibGantiSandi
         ? "/akun/sandi"
         : user.role === "none"
           ? "/akses"
-          : "/",
+          : lanjut ?? "/",
     );
   const { error, nip } = await searchParams;
   const dev = devLoginEnabled();
@@ -87,7 +88,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
           {typeof error === "string" && (
             <div className="mb-5 rounded-[10px] bg-danger-soft px-4 py-3 text-sm text-danger-ink" role="alert">{error}</div>
           )}
-          <FormMasuk nipAwal={typeof nip === "string" ? nip : ""} />
+          <FormMasuk nipAwal={typeof nip === "string" ? nip : ""} lanjut={lanjut} />
           {ssoSiap && (
             <a href="/auth/siaptuba" className="btn btn-outline mt-4 w-full justify-center py-2.5">Masuk dengan akun SIAPTUBA</a>
           )}
