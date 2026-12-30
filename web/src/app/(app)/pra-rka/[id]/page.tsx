@@ -17,7 +17,7 @@ import { identitasPemeriksa } from "@/lib/tandaTangan";
 
 export const metadata = { title: "PRA-RKA" };
 
-const AKSI = { buat: "Dibuat", ajukan: "Diajukan", setujui: "Disetujui", kembalikan: "Dikembalikan", ubah: "Diubah" } as const;
+const AKSI = { buat: "Dibuat", ajukan: "Diajukan", setujui: "Disetujui", kembalikan: "Dikembalikan", ubah: "Diubah", pindah_tahun: "Dipindahkan tahun anggaran" } as const;
 
 export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">) {
   const user = await requireUser();
