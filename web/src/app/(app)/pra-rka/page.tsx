@@ -18,9 +18,15 @@ const SUBJUDUL: Partial<Record<string, string>> = {
 
 export default async function DaftarPage({ searchParams }: PageProps<"/pra-rka">) {
   const user = await requireUser();
-  const { status, dihapus, skpd } = await searchParams;
+  const { status, dihapus, skpd, tahun: qTahun } = await searchParams;
   const pilih = typeof status === "string" && status in STATUS_PRA_RKA ? (status as PraRkaStatus) : null;
-  const dasar = { tahun: TAHUN_PRA_RKA, ...lingkupDaftar(user) };
+  // Tahun berjalan bawaan; tahun sebelumnya yang punya PRA-RKA dalam lingkup pengguna menjadi arsip (D57)
+  const daftarTahun = [...new Set([TAHUN_PRA_RKA, ...(await prisma.praRka.findMany({
+    where: { tahun: { lt: TAHUN_PRA_RKA }, ...lingkupDaftar(user) }, distinct: ["tahun"], select: { tahun: true },
+  })).map((r) => r.tahun)])].sort((a, b) => b - a);
+  const tahun = typeof qTahun === "string" && daftarTahun.includes(Number(qTahun)) ? Number(qTahun) : TAHUN_PRA_RKA;
+  const arsip = tahun !== TAHUN_PRA_RKA;
+  const dasar = { tahun, ...lingkupDaftar(user) };
   // Filter SKPD bagi pemeriksa dan admin yang melihat PRA-RKA lintas SKPD
   const filterSkpd = ["verifikator_bapperida", "verifikator_bpkad", "admin"].includes(user.role);
   const skpdId = filterSkpd && typeof skpd === "string" && /^\d+$/.test(skpd) ? Number(skpd) : null;
@@ -33,7 +39,7 @@ export default async function DaftarPage({ searchParams }: PageProps<"/pra-rka">
           .sort((a, b) => a.nama.localeCompare(b.nama, "id"));
       })
     : [];
-  const qsSkpd = skpdId ? `skpd=${skpdId}` : "";
+  const qsSkpd = [arsip ? `tahun=${tahun}` : "", skpdId ? `skpd=${skpdId}` : ""].filter(Boolean).join("&");
   const [rows, hitung] = await Promise.all([
     prisma.praRka.findMany({
       where: { ...lingkup, ...(pilih ? { status: pilih } : {}) },
@@ -48,11 +54,22 @@ export default async function DaftarPage({ searchParams }: PageProps<"/pra-rka">
   return (
     <>
       <PageHeader
-        title={`Daftar PRA-RKA ${TAHUN_PRA_RKA}`}
-        subtitle={SUBJUDUL[user.role] ?? "PRA-RKA yang sudah diajukan SKPD."}
-        action={(user.role === "operator_skpd" || user.role === "kepala_bidang") && <Link href="/pra-rka/baru" className="btn btn-primary"><FilePlus2 size={16} /> Susun PRA-RKA</Link>}
+        title={`Daftar PRA-RKA ${tahun}`}
+        subtitle={arsip ? `Arsip PRA-RKA Tahun Anggaran ${tahun}: hanya dapat dilihat, dicetak, dan diekspor.` : SUBJUDUL[user.role] ?? "PRA-RKA yang sudah diajukan SKPD."}
+        action={!arsip && (user.role === "operator_skpd" || user.role === "kepala_bidang") && <Link href="/pra-rka/baru" className="btn btn-primary"><FilePlus2 size={16} /> Susun PRA-RKA</Link>}
       />
       {dihapus === "1" && <p className="mb-4 rounded-md bg-success-soft px-4 py-2 text-sm text-success-ink" role="status">{user.role === "kepala_skpd" ? "PRA-RKA dihapus; bidang penyusun diberi tahu." : "Draft PRA-RKA dihapus."}</p>}
+      {daftarTahun.length > 1 && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <span className="text-sm text-muted">Tahun</span>
+          {daftarTahun.map((t) => (
+            <Link key={t} href={t === TAHUN_PRA_RKA ? "/pra-rka" : `/pra-rka?tahun=${t}`}
+              className={`btn btn-sm ${t === tahun ? "btn-primary" : "btn-outline"}`}>
+              {t}{t === TAHUN_PRA_RKA ? "" : " (arsip)"}
+            </Link>
+          ))}
+        </div>
+      )}
       {filterSkpd && (
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <span className="text-sm text-muted">SKPD</span>

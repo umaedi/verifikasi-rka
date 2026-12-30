@@ -9,7 +9,7 @@ import { requireUser } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { waktu } from "@/lib/format";
 import { PERAN_LABEL } from "@/lib/peran";
-import { bisaAjukan, bisaEdit, bisaHapus, bisaLihat, bisaPeriksa, milikOperator, STATUS_PRA_RKA, TAHAP } from "@/lib/praRka";
+import { bisaAjukan, bisaEdit, bisaHapus, bisaLihat, bisaPeriksa, milikOperator, STATUS_PRA_RKA, TAHAP, TAHUN_PRA_RKA, tahunBerjalan } from "@/lib/praRka";
 import { muatPraRka } from "@/lib/praRkaData";
 import { infoPagu } from "@/lib/pagu";
 import { saranAiAktif } from "@/lib/saranAi";
@@ -49,13 +49,18 @@ export default async function PraRkaPage({ params }: PageProps<"/pra-rka/[id]">)
   return (
     <>
       <PageHeader
-        crumbs={<><Link href="/pra-rka" className="hover:text-primary">PRA-RKA {data.tahun}</Link> / {data.skpd.nama}</>}
+        crumbs={<><Link href={tahunBerjalan(data) ? "/pra-rka" : `/pra-rka?tahun=${data.tahun}`} className="hover:text-primary">PRA-RKA {data.tahun}</Link> / {data.skpd.nama}</>}
         title={sk ? `${sk.kode} ${sk.uraian}` : data.subKegiatanKode}
         subtitle={<span className="flex flex-wrap items-center gap-2"><Badge tone={st.tone}>{st.label}</Badge><span>{data.skpd.nama}</span>·<span>versi pengajuan {data.versi}</span></span>}
       />
       <div className="-mt-2 mb-4 flex justify-end">
         <Link href={`/cetak/pra-rka/${data.id}`} className="btn btn-primary"><Printer size={16} /> Cetak RKA</Link>
       </div>
+      {!tahunBerjalan(data) && (
+        <p className="mb-4 rounded-md bg-warning-soft px-4 py-2 text-sm text-warning-ink" role="status">
+          Arsip PRA-RKA Tahun Anggaran {data.tahun}: hanya dapat dilihat, dicetak, dan diekspor. Penyusunan berjalan untuk tahun {TAHUN_PRA_RKA}.
+        </p>
+      )}
       <Card title="Alur persetujuan" className="mb-6">
         <AlurPersetujuan status={data.status} tahapRevisi={revisiDari} />
       </Card>

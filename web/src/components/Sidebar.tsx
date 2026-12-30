@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { BookOpenCheck, Building2, PanelLeftClose, PanelLeftOpen, Wallet, ClipboardList, Database, FilePlus2, FileSearch, FileUp, KeyRound, LayoutDashboard, LogOut, Users } from "lucide-react";
 import type { Role } from "@/generated/prisma/enums";
 import { NAMA_APLIKASI } from "@/lib/aplikasi";
+import { TAHUN_PRA_RKA } from "@/lib/tahun";
 
 type Item = { href: string; label: string; icon: typeof LayoutDashboard; peran: readonly Role[] };
 type Grup = { header: string; items: Item[] };
@@ -18,7 +19,7 @@ const CIUT_OTOMATIS = new Set(["/pra-rka", "/pra-rka/baru"]);
 
 const MENU: Grup[] = [
   {
-    header: "PRA-RKA 2027",
+    header: `PRA-RKA ${TAHUN_PRA_RKA}`,
     items: [
       { href: "/", label: "Beranda", icon: LayoutDashboard, peran: SEMUA },
       { href: "/pra-rka", label: "Daftar PRA-RKA", icon: ClipboardList, peran: SEMUA },

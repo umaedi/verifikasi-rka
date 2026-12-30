@@ -5,7 +5,7 @@ import type { PraRkaStatus } from "@/generated/prisma/enums";
 import { apiUser, bacaJson } from "@/lib/api";
 import { audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { bisaAjukan, bisaPeriksa, TAHAP } from "@/lib/praRka";
+import { bisaAjukan, bisaLihat, bisaPeriksa, pesanArsip, TAHAP, tahunBerjalan } from "@/lib/praRka";
 import { antrekanNotifikasiAlur } from "@/lib/notifikasi";
 import { cekPagu, infoPagu } from "@/lib/pagu";
 import { snapshotPraRka } from "@/lib/praRkaData";
@@ -34,6 +34,7 @@ export async function POST(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id
   const { aksi, catatan, catatanBaris = [], setuju } = p.data;
   const pra = await prisma.praRka.findUnique({ where: { id }, include: { _count: { select: { rincian: true } }, skpd: { select: { nama: true } } } });
   if (!pra) return NextResponse.json({ message: "PRA-RKA tidak ditemukan." }, { status: 404 });
+  if (!tahunBerjalan(pra) && bisaLihat(auth.user, pra)) return NextResponse.json({ message: pesanArsip(pra.tahun) }, { status: 409 });
 
   let ke: PraRkaStatus;
   let versi = pra.versi;

@@ -6,7 +6,7 @@ import { audit } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { rupiah as formatRupiah } from "@/lib/format";
 import { antrekanNotifikasiHapus } from "@/lib/notifikasi";
-import { bisaEdit, bisaHapus, bisaLihat, jumlahDari, satuanDari, volumeDari } from "@/lib/praRka";
+import { bisaEdit, bisaHapus, bisaLihat, jumlahDari, pesanArsip, satuanDari, tahunBerjalan, volumeDari } from "@/lib/praRka";
 import { snapshotPraRka } from "@/lib/praRkaData";
 
 const teks = (maks: number) => z.string().trim().max(maks).nullable().optional().transform((v) => v || null);
@@ -43,6 +43,7 @@ export async function PUT(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[id]
   const { id } = await ctx.params;
   const pra = await prisma.praRka.findUnique({ where: { id } });
   if (!pra) return NextResponse.json({ message: "PRA-RKA tidak ditemukan." }, { status: 404 });
+  if (!tahunBerjalan(pra) && bisaLihat(auth.user, pra)) return NextResponse.json({ message: pesanArsip(pra.tahun) }, { status: 409 });
   if (!bisaEdit(auth.user, pra)) {
     return NextResponse.json({ message: "PRA-RKA hanya dapat diubah oleh operator bidangnya (Draft/Perlu revisi), Kepala Bidang (Draft/Perlu revisi/Menunggu Kepala Bidang), atau Kepala SKPD (Draft/Perlu revisi/Menunggu Kepala SKPD)." }, { status: 403 });
   }
@@ -118,6 +119,7 @@ export async function DELETE(req: NextRequest, ctx: RouteContext<"/api/pra-rka/[
   const { id } = await ctx.params;
   const pra = await prisma.praRka.findUnique({ where: { id }, include: { skpd: { select: { nama: true } } } });
   if (!pra || !bisaLihat(auth.user, pra)) return NextResponse.json({ message: "PRA-RKA tidak ditemukan." }, { status: 404 });
+  if (!tahunBerjalan(pra)) return NextResponse.json({ message: pesanArsip(pra.tahun) }, { status: 409 });
   if (pra.status !== "DRAFT") {
     return NextResponse.json({ message: "Hanya PRA-RKA berstatus Draft yang dapat dihapus." }, { status: 409 });
   }

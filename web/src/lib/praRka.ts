@@ -4,8 +4,9 @@ import type { PraRkaStatus, Role } from "@/generated/prisma/enums";
 import type { CurrentUser } from "./auth";
 import { prisma } from "./db";
 
-/** Tahun anggaran PRA-RKA yang sedang disusun (keputusan K1). */
-export const TAHUN_PRA_RKA = 2027;
+import { TAHUN_PRA_RKA } from "./tahun";
+
+export { TAHUN_PRA_RKA };
 
 export const STATUS_PRA_RKA: Record<PraRkaStatus, { label: string; tone: "secondary" | "info" | "warning" | "success" | "danger" | "primary" }> = {
   DRAFT: { label: "Draft", tone: "secondary" },
@@ -32,14 +33,24 @@ export const TAHAP: Partial<Record<PraRkaStatus, { nama: NamaTahap; label: strin
 };
 
 /** Kolom PRA-RKA yang dibutuhkan pemeriksaan hak akses (spread ke select Prisma). */
-export const REF_AKSES = { skpdId: true, status: true, bidangId: true, dibuatOlehId: true, sampaiPemeriksaAt: true } as const;
+export const REF_AKSES = { tahun: true, skpdId: true, status: true, bidangId: true, dibuatOlehId: true, sampaiPemeriksaAt: true } as const;
 
-type PraRef = { skpdId: number; status: PraRkaStatus; bidangId: number | null; dibuatOlehId: string; sampaiPemeriksaAt: Date | string | null };
+type PraRef = { tahun: number; skpdId: number; status: PraRkaStatus; bidangId: number | null; dibuatOlehId: string; sampaiPemeriksaAt: Date | string | null };
 
 /** PRA-RKA milik bidang pengguna. PRA-RKA lama tanpa bidang hanya milik pembuatnya. */
 function sebidang(user: CurrentUser, p: PraRef) {
   if (user.skpdId !== p.skpdId) return false;
   return p.bidangId == null ? p.dibuatOlehId === user.id : p.bidangId === user.bidangId;
+}
+
+/** PRA-RKA tahun berjalan; tahun lain arsip yang hanya dapat dilihat (D57). */
+export function tahunBerjalan(p: { tahun: number }) {
+  return p.tahun === TAHUN_PRA_RKA;
+}
+
+/** Tanggapan seragam bila PRA-RKA arsip diubah atau diproses. */
+export function pesanArsip(tahun: number) {
+  return `PRA-RKA Tahun Anggaran ${tahun} sudah menjadi arsip dan hanya dapat dilihat. Penyusunan berjalan untuk tahun ${TAHUN_PRA_RKA}.`;
 }
 
 export function bisaLihat(user: CurrentUser, p: PraRef) {
@@ -55,6 +66,7 @@ export function penyusun(role: string) {
 }
 
 export function bisaEdit(user: CurrentUser, p: PraRef) {
+  if (!tahunBerjalan(p)) return false;
   if (user.role === "operator_skpd") return sebidang(user, p) && (p.status === "DRAFT" || p.status === "REVISI");
   // Kepala Bidang menyusun/mengubah PRA-RKA bidangnya, juga saat menunggu persetujuannya (D55)
   if (user.role === "kepala_bidang") return sebidang(user, p) && ["DRAFT", "REVISI", "DIAJUKAN_KABID"].includes(p.status);
@@ -66,26 +78,26 @@ export function bisaEdit(user: CurrentUser, p: PraRef) {
 /** Mengajukan Draft/Perlu revisi: operator atau Kepala Bidang di bidangnya. Pengajuan Kepala Bidang
  *  langsung ke Kepala SKPD dengan tanda tangannya (D55). */
 export function bisaAjukan(user: CurrentUser, p: PraRef) {
-  return penyusun(user.role) && sebidang(user, p) && (p.status === "DRAFT" || p.status === "REVISI");
+  return tahunBerjalan(p) && penyusun(user.role) && sebidang(user, p) && (p.status === "DRAFT" || p.status === "REVISI");
 }
 
 /** Hanya PRA-RKA berstatus Draft (belum pernah diajukan) yang dapat dihapus: oleh operator atau
  *  Kepala Bidang di bidangnya, atau Kepala SKPD-nya (D52, D55). Status lain tidak dapat dihapus siapa pun. */
 export function bisaHapus(user: CurrentUser, p: PraRef) {
-  if (p.status !== "DRAFT") return false;
+  if (!tahunBerjalan(p) || p.status !== "DRAFT") return false;
   if (penyusun(user.role)) return sebidang(user, p);
   return user.role === "kepala_skpd" && user.skpdId === p.skpdId;
 }
 
 /** Penyusun di bidang pemilik (operator atau Kepala Bidang): boleh mengunggah cetakan SIPD untuk pencocokan. */
 export function milikOperator(user: CurrentUser, p: PraRef) {
-  return penyusun(user.role) && sebidang(user, p);
+  return tahunBerjalan(p) && penyusun(user.role) && sebidang(user, p);
 }
 
 /** Berwenang menyetujui/mengembalikan pada tahap berjalan. Tahap internal SKPD hanya oleh pejabatnya. */
 export function bisaPeriksa(user: CurrentUser, p: PraRef) {
   const t = TAHAP[p.status];
-  if (!t) return false;
+  if (!t || !tahunBerjalan(p)) return false;
   if (t.peran === "kepala_bidang") return user.role === "kepala_bidang" && sebidang(user, p);
   if (t.peran === "kepala_skpd") return user.role === "kepala_skpd" && user.skpdId === p.skpdId;
   return user.role === t.peran || user.role === "admin";

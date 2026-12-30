@@ -28,6 +28,7 @@ from pengguna import hash_sandi  # noqa: E402
 SANDI = "UjiOtomatis2026"
 SUB = "2.16.01.2.02.0001"
 KOMINFO = 20
+TAHUN = 2028  # = TAHUN_PRA_RKA di web/src/lib/tahun.ts
 BIDANG = ["Bidang Uji A (uji otomatis)", "Bidang Uji B (uji otomatis)"]
 ok = gagal = 0
 
@@ -73,7 +74,7 @@ def main():
 
     def bersihkan():
         db.execute("DELETE FROM pra_rka WHERE bidang_id IN (SELECT id FROM bidang WHERE nama = ANY(%s))", (BIDANG,))
-        db.execute("DELETE FROM pagu_skpd WHERE tahun=2027 AND catatan='pagu uji (uji akses)'")
+        db.execute("DELETE FROM pagu_skpd WHERE tahun=%s AND catatan='pagu uji (uji akses)'", (TAHUN,))
         db.execute("DELETE FROM users WHERE nip LIKE '99990000000000000%%'")
         db.execute("DELETE FROM bidang WHERE nama = ANY(%s)", (BIDANG,))
 
@@ -85,13 +86,13 @@ def main():
     for k, (nip, role, b) in akun.items():
         db.execute("INSERT INTO users (nip, nama, role, skpd_id, bidang_id, password_hash) VALUES (%s, %s, %s, %s, %s, %s)",
                    (nip, f"{k} (uji otomatis)", role, KOMINFO, b, hash_sandi(SANDI)))
-    db.execute("DELETE FROM pra_rka WHERE sub_kegiatan_kode=%s AND skpd_id=%s AND tahun=2027", (SUB, KOMINFO))
+    db.execute("DELETE FROM pra_rka WHERE sub_kegiatan_kode=%s AND skpd_id=%s AND tahun=%s", (SUB, KOMINFO, TAHUN))
 
     def pagu():
         """Pagu SKPD uji, hanya bila belum ada (pagu asli BAPPERIDA tidak diubah)."""
-        db.execute("INSERT INTO pagu_skpd (tahun, skpd_id, nilai, catatan, updated_at) VALUES (2027, %s, %s, 'pagu uji (uji akses)', now()) "
-                   "ON CONFLICT DO NOTHING", (KOMINFO, 10 ** 13))
-    ada_pagu = db.execute("SELECT 1 FROM pagu_skpd WHERE tahun=2027 AND skpd_id=%s", (KOMINFO,)).fetchone() is not None
+        db.execute("INSERT INTO pagu_skpd (tahun, skpd_id, nilai, catatan, updated_at) VALUES (%s, %s, %s, 'pagu uji (uji akses)', now()) "
+                   "ON CONFLICT DO NOTHING", (TAHUN, KOMINFO, 10 ** 13))
+    ada_pagu = db.execute("SELECT 1 FROM pagu_skpd WHERE tahun=%s AND skpd_id=%s", (TAHUN, KOMINFO)).fetchone() is not None
     try:
         s = {k: Sesi(base, nip) for k, (nip, *_) in akun.items()}
         for k, v in s.items():
